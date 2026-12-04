@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id), film=$('film'),ctx=film.getContext('2d'
 const read=path=>fetch(path).then(r=>{if(!r.ok)throw Error(`加载失败 ${path}`);return r.json()});
 const query=new URLSearchParams(location.search),requestedVersion=query.get('v');
 const version=requestedVersion==='21'?'20':requestedVersion;
-const v33=version==='33',v32=v33||version==='32',v31=v32||version==='31',v30=v31||version==='30',v29=v30||version==='29',v28=v29||version==='28',v27=v28||version==='27',v26=v27||version==='26',v25=v26||version==='25',v24=v25||version==='24',v23=v24||version==='23',v22=v23||version==='22',v20=v22||version==='20',v19=v20||version==='19',v18=v19||version==='18',v17=v18||version==='17',v16=v17||version==='16',exporting=query.get('export')==='1';
+const v36=version==='36',v35=v36||version==='35',v34=v35||version==='34',v33=v34||version==='33',v32=v33||version==='32',v31=v32||version==='31',v30=v31||version==='30',v29=v30||version==='29',v28=v29||version==='28',v27=v28||version==='27',v26=v27||version==='26',v25=v26||version==='25',v24=v25||version==='24',v23=v24||version==='23',v22=v23||version==='22',v20=v22||version==='20',v19=v20||version==='19',v18=v19||version==='18',v17=v18||version==='17',v16=v17||version==='16',exporting=query.get('export')==='1';
 const AUDIO_HINT='未找到音源：请把音频放到 assets/audio/song.m4a，或用「替换本地音源」载入。';
 let audioMissing=false;
 audio.addEventListener('error',()=>{audioMissing=true;$('status').textContent=AUDIO_HINT});
@@ -57,6 +57,9 @@ if(v30)data.v30=true;
 if(v31)data.v31=true;
 if(v32)data.v32=true;
 if(v33)data.v33=true;
+if(v34)data.v34=true;
+if(v35)data.v35=true;
+if(v36)data.v36=true;
 if(v17){
  const [effects,space,reactor,archive,city,server,impact]=await Promise.all([
   import('./v17_front_fx.mjs'),import('./v17_space.mjs'),import('./v17_reactor_3d.mjs'),
@@ -71,7 +74,7 @@ if(v17){
   city:v19?()=>city.createV19CityRoom({detail:v20,finishedWindows:v25,damageGrades:v26,structuralDamage:v27,smoke:v28}):city?.createCityRoom,
   server:v19?()=>server.createServerRoom({detail:v20,continuousPacket:v29}):undefined,
   impact:v25?()=>impact.createV25ImpactRoom({damage:v26?2:0,structuralDamage:v27,smoke:v28}):undefined,
- },{detail:v18});
+ },{detail:v18,preferHighPerformance:v36});
 }
 const wantsJizura=v16||query.get('jizura')==='1';
 const hasJizuraInputs=lyrics.lines.length>0&&jizuraDirection.lines.length>0;
@@ -95,6 +98,9 @@ if(v23)sceneReviews.unshift(['第一高潮 · 信号故障',68.99],['终章 · �
 if(v24)sceneReviews.unshift(['V24 · 牵手句起拍',data.finaleEdit.fastFrom],['V24 · 黑星故障峰值',229.68]);
 if(v25)sceneReviews.unshift(['V25 · 城市窗户',42.65],['V25 · 黑星俯冲',229.64],['V25 · 黑星触地红光',231.28]);
 if(v30)sceneReviews.unshift(['V30 · 城市线稿快切',210.32],['V30 · 眼部插镜',211.67]);
+if(v36)sceneReviews.unshift(['逐帧放射 · 黑星红城',195.89],['逐帧放射 · 冷色水城',127.03]);
+if(v35)sceneReviews.unshift(['三维折线 · 黑星红城',196.20],['三维折线 · 冷色水城',127.46],['新增红线稿 · 黑星广场',66.76],['新增红线稿 · 终章快切',220.00]);
+if(v34)sceneReviews.unshift(['冷色水城 · 白线稿',60.11],['冷色远景 · 白线稿',206.32],['终章 · 加长线稿',210.30]);
 if(v33)sceneReviews.unshift(['线稿放射 · 第一高潮',76.533333],['线稿放射 · 终章快切',210.45]);
 if(v32)sceneReviews.unshift(['线稿延时 · 第一高潮',76.60],['线稿延时 · 终章前段',199.90]);
 if(v31)sceneReviews.unshift(['V31 · 第一高潮插镜',70.67],['V31 · 终章前段插镜',195.58]);

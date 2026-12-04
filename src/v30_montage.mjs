@@ -21,22 +21,42 @@ const lineArtOffsets = new Map([
   [3079,20], [3084,39], [3091,20], [3096,20],
   [4004,40], [4016,39], [4032,39],
 ]);
+const coolCityOffsets = new Map([
+  [3053,39], [3056,19], [37,59], [1064,59], [4036,20],
+]);
+const redCityOffsets = new Map([
+  [3064,39], [3076,20], [4012,39], [4024,41], [4081,5], [4103,5],
+]);
+const extendedLineArtOffsets = new Map([
+  [3084,20], [4004,21], [4016,20], [4032,18],
+]);
 const lineArtStyles = new Set(['red-city','paper-city','eye-ink','eye-negative']);
 const flashSeconds=.13333333333333333;
 
-export function lineArtEntry(shot) {
-  const style=accents.get(shot?.id)?.[0]??cuts.get(shot?.id);
+function montageStyle(data, shot) {
+  if(data?.v35&&redCityOffsets.has(shot?.id))return 'red-city';
+  if(data?.v34&&coolCityOffsets.has(shot?.id))return 'paper-city';
+  return accents.get(shot?.id)?.[0]??cuts.get(shot?.id);
+}
+
+export function lineArtEntry(shot, data) {
+  const style=montageStyle(data,shot);
   if(!lineArtStyles.has(style))return null;
   const shotFrames=Math.round((shot.end-shot.start)*60);
-  const offset=lineArtOffsets.get(shot.id)??Math.floor(shotFrames/2);
+  const extended=data?.v34
+    ? coolCityOffsets.get(shot.id)??extendedLineArtOffsets.get(shot.id)
+    : undefined;
+  const leadFraction=data?.v34&&shotFrames<30 ? .24 : .5;
+  const newRedOffset=data?.v35?redCityOffsets.get(shot.id):undefined;
+  const offset=newRedOffset??extended??lineArtOffsets.get(shot.id)??Math.max(1,Math.floor(shotFrames*leadFraction));
   return shot.start+offset/60;
 }
 
 export function montageAt(data, shot, time) {
-  const entry=data.v33 ? lineArtEntry(shot) : null;
+  const entry=data.v33 ? lineArtEntry(shot,data) : null;
   if(entry!==null){
     return time+1e-8>=entry&&time+1e-8<shot.end
-      ? accents.get(shot.id)?.[0]??cuts.get(shot.id) : undefined;
+      ? montageStyle(data,shot) : undefined;
   }
   const accent=data.v31&&accents.get(shot?.id);
   if(accent){
@@ -51,7 +71,7 @@ export function montageAt(data, shot, time) {
 export const hasMontageAccent = (data, shot) => data.v31&&accents.has(shot?.id);
 export const isPaperMontage = style => style==='paper-city'||style==='eye-ink';
 
-function cityInk(c,t,resources,scene,shot,music,paper) {
+function cityInk(c,t,resources,scene,shot,music,paper,wrap) {
   if(!resources.makeCanvas||!resources.frontSpace)return false;
   let state=buffers.get(resources);
   if(!state){
@@ -62,10 +82,14 @@ function cityInk(c,t,resources,scene,shot,music,paper) {
   }
   const {canvas,ctx,luma}=state, w=canvas.width,h=canvas.height;
   ctx.setTransform(w/W,0,0,h/H,0,0);
-  if(!resources.frontSpace(ctx,'city',t,shot,music,scene))return false;
+  if(!resources.frontSpace(ctx,'city',t,shot,music,scene,wrap))return false;
   const frame=ctx.getImageData(0,0,w,h), rgba=frame.data;
-  for(let i=0,j=0;i<luma.length;i++,j+=4)
+  const mark=wrap?(state.mark??=new Float32Array(luma.length)):null;
+  const ink=paper?[37,52,69]:[255,39,72];
+  for(let i=0,j=0;i<luma.length;i++,j+=4){
+    if(mark)mark[i]=Math.min(1,Math.max(0,(rgba[j+1]-Math.max(rgba[j],rgba[j+2])-50)/122));
     luma[i]=rgba[j]*.36+rgba[j+1]*.49+rgba[j+2]*.15;
+  }
   for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){
     const left=x===0?i:i-1, right=x===w-1?i:i+1;
     const upper=y===0?i:i-w, below=y===h-1?i:i+w;
@@ -77,6 +101,12 @@ function cityInk(c,t,resources,scene,shot,music,paper) {
       rgba[j]=white-edge*204; rgba[j+1]=white-2-edge*205; rgba[j+2]=white-7-edge*202;
     }else{
       rgba[j]=11+luma[i]*.05+edge*222; rgba[j+1]=6+edge*36; rgba[j+2]=13+edge*47;
+    }
+    if(wrap){
+      const signal=mark[i];
+      rgba[j]+=(ink[0]-rgba[j])*signal;
+      rgba[j+1]+=(ink[1]-rgba[j+1])*signal;
+      rgba[j+2]+=(ink[2]-rgba[j+2])*signal;
     }
     rgba[j+3]=255;
   }
@@ -145,7 +175,7 @@ function portrait(c,t,resources,scene,shot,music,age,style) {
 
 export function lineArtFlashAge(data, shot, time) {
   if(!data.v33)return null;
-  const entry=lineArtEntry(shot);
+  const entry=lineArtEntry(shot,data);
   if(entry===null||time+1e-8<entry||time+1e-8>=shot.end)return null;
   const age=Math.max(0,time-entry);
   return age+1e-8<flashSeconds ? age : null;
@@ -186,9 +216,12 @@ export function drawLineArtFlash(c,shot,age,style,width,height){
   c.restore();
 }
 
-export function drawFinaleMontage(c,t,resources,scene,shot,music,style,entry=shot.start){
-  if(style==='red-city'||style==='paper-city')return cityInk(c,t,resources,scene,shot,music,style==='paper-city');
+export function drawFinaleMontage(c,t,resources,scene,shot,music,style,entry=shot.start,wrapCity=false,stepped=false){
   const age=Math.max(0,t-entry);
+  if(style==='red-city'||style==='paper-city'){
+    const wrap=wrapCity?{age,duration:shot.end-entry,stepped}:null;
+    return cityInk(c,t,resources,scene,shot,music,style==='paper-city',wrap);
+  }
   return style.startsWith('eye-')?eyes(c,resources,shot,age,style):
     portrait(c,t,resources,scene,shot,music,age,style);
 }

@@ -154,15 +154,16 @@ function starExit() {
   return { scene, globe, disc, halo, rubble };
 }
 
-export function drawV17SpaceFactory(additionalRooms = {}, { detail = false } = {}) {
+export function drawV17SpaceFactory(additionalRooms = {}, { detail = false, preferHighPerformance = false } = {}) {
   const canvas = document.createElement('canvas');
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, preserveDrawingBuffer: true });
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, preserveDrawingBuffer: true,
+    powerPreference: preferHighPerformance ? 'high-performance' : 'default' });
   if (!gl) return null;
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: false });
   renderer.setPixelRatio(1);
   const camera = new THREE.PerspectiveCamera(45, 16 / 9, .12, 180);
   const rooms = {};
-  function draw(c, which, t, shot, music, sceneCue = null) {
+  function draw(c, which, t, shot, music, sceneCue = null, cityInk = null) {
     draw.subject = null;
     const factory = additionalRooms[which];
     if (gl.isContextLost() || (!factory && which !== 'corridor' && which !== 'star')) return false;
@@ -185,7 +186,7 @@ export function drawV17SpaceFactory(additionalRooms = {}, { detail = false } = {
     let scene;
     if (factory) {
       const updateRoom = rooms[which] ??= factory();
-      scene = updateRoom({ t, shot, music, camera, sceneCue });
+      scene = updateRoom({ t, shot, music, camera, sceneCue, cityInk });
       if (!scene) return false;
     } else if (which === 'corridor') {
       const room = rooms.corridor ??= corridor(detail);

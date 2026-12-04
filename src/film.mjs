@@ -646,7 +646,7 @@ function renderBaseFrame(c,t,resources,data,width=W,height=H){
  if(data.v25&&t+1e-8>=DIVE_START&&t+1e-8<DIVE_END&&resources.frontSpace?.(c,'impact',t,shot,music,s)){
   paintLyricBack(c,resources);
  }
- else if(montage&&drawFinaleMontage(c,t,resources,s,shot,music,montage,data.v33?lineArtEntry(shot)??shot.start:shot.start)){
+ else if(montage&&drawFinaleMontage(c,t,resources,s,shot,music,montage,data.v33?lineArtEntry(shot,data)??shot.start:shot.start,data.v35,data.v36)){
   paintLyricBack(c,resources);
  }
  else if(drawCityStage(c,t,resources,data,s,shot,narrativeShot,color,ctxExtra,music)){}

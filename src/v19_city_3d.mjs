@@ -3,6 +3,7 @@ import {skyDome,createBlackStar} from './v18_city_3d.mjs';
 import {makeCityLayout} from './v19_city_layouts.mjs';
 import {updateDistrictCamera} from './v19_city_camera.mjs';
 import {cityDamageLevel} from './v26_city_damage.mjs';
+import {createCityInkWrap} from './v35_city_ink_wrap.mjs';
 
 const DISTRICTS = {
   5: 'freight', 6: 'alley', 7: 'freight', 9: 'canal', 10: 'plaza', 11: 'fracture',
@@ -26,7 +27,7 @@ export const districtForCue = (cue, detail=true) =>
 export function createV19CityRoom({detail=false,finishedWindows=false,damageGrades=false,structuralDamage=false,smoke=false}={}){
   const districts = new Map();
   const starCamera = new PerspectiveCamera();
-  return ({t,shot,music,camera,sceneCue}) => {
+  return ({t,shot,music,camera,sceneCue,cityInk}) => {
     const cue=sceneCue??{id:shot.scene,segment:shot.segment};
     const variant=districtForCue(cue,detail);
     const look=LOOKS[variant];
@@ -74,6 +75,10 @@ export function createV19CityRoom({detail=false,finishedWindows=false,damageGrad
     for(let i=0;i<tint.length;i++){
       tint[i].color.set(red?(i%3===0?'#ff9466':'#fc4138'):(i%3===0?look.rim:look.horizon));
     }
+    if(cityInk&&!district.inkWrap){
+      district.inkWrap=createCityInkWrap(district.scene,district.floor,district.architecture);
+    }
+    district.inkWrap?.(cityInk,camera,object,radius);
     return district.scene;
   };
 }

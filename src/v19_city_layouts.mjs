@@ -64,7 +64,8 @@ function paletteKit(scene, colors, architecturalVariant, finishedWindows, damage
     wire: (x, y, z, X, Y, Z) => wiring.push(x, y, z, X, Y, Z),
     buildings: 0,
     addToScene() {
-      if (solids.length) scene.add(batch(solids));
+      const architecture = solids.length ? batch(solids) : null;
+      if (architecture) scene.add(architecture);
       if (glows.length) scene.add(batch(glows, true));
       if (panes.length) scene.add(buildCityWindows(panes, colors));
       if (this.wreckSlabs.length) scene.add(buildBrokenSlabs(this.wreckSlabs));
@@ -75,6 +76,7 @@ function paletteKit(scene, colors, architecturalVariant, finishedWindows, damage
       }
       scene.userData.buildingCount = this.buildings;
       scene.userData.instanceCount = solids.length + glows.length + panes.length;
+      return architecture;
     },
   };
 }
@@ -521,7 +523,7 @@ function ground(scene, kind, colors, detail, red) {
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(0, kind === 'canal' ? -.83 : kind === 'skyline' ? -9.52 : -.031, -85);
   scene.add(mesh);
-  return material;
+  return mesh;
 }
 
 function plazaDisc(scene, color) {
@@ -586,17 +588,17 @@ export function makeCityLayout(variant, {detail=false,red=false,finishedWindows=
   if (detail) addStreetDetails(kit, variant);
   if (damage && structuralDamage) damagedStreet(kit,variant);
   backdrop(kit,1298+Object.keys(DISTRICTS).indexOf(variant)*78,variant);
-  kit.addToScene();
+  const architecture = kit.addToScene();
   if(variant==='plaza') plazaDisc(scene,colors.trim);
   const movePanels = suspendedPanels(scene,variant,colors);
   const moveFire = damage && !structuralDamage ? addCityFire(scene, kit.fires, damage, variant) : null;
   const moveSmoke = damage && structuralDamage && smoke ? addRuinSmoke(scene,kit.ruinSmoke,damage,variant) : null;
 
   return {
-    scene, colors, star: STARS[variant],
+    scene, colors, star: STARS[variant], floor:surface, architecture,
     anchors: anchors.map(point=>new THREE.Vector3(...point)),
     update(t,music = {}) {
-      surface.uniforms.time.value=t;
+      surface.material.uniforms.time.value=t;
       const energy=clamp01(music.energy??.45);
       fill.intensity=red ? 1.54+.07*energy : 1.84+.19*energy;
       near.intensity=red ? 46+4*energy : 38+8*energy+3.5*clamp01(music.onset??0);
