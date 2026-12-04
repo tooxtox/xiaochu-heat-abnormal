@@ -290,7 +290,7 @@ function place(target, points, t) {
   target.set(mix(from[0], to[0], t), mix(from[1], to[1], t), mix(from[2], to[2], t));
 }
 
-export function createServerRoom({detail=false,continuousPacket=false}={}) {
+export function createServerRoom({detail=false,continuousPacket=false,portalSignal=false}={}) {
   const scene = new THREE.Scene();
   const atmosphere = '#091823';
   scene.background = new THREE.Color(atmosphere);
@@ -306,6 +306,19 @@ export function createServerRoom({detail=false,continuousPacket=false}={}) {
   const observation = makeIris(scene, 10.92, 3.46, -11.7, 2.85, true);
   const vault = makeIris(scene, .26, 3.08, -37.12, 2.5, false);
   const packet = makePacket(scene);
+  const indicators = [];
+  if (portalSignal) {
+    const indicator = new THREE.BoxGeometry(.18, .06, .07);
+    for (let i = 0; i < 24; i++) {
+      const angle = i / 24 * Math.PI * 2 - Math.PI / 2;
+      const lamp = mesh(vault.group, indicator, new THREE.MeshBasicMaterial({color:'#161f25'}),
+        2.34 * Math.cos(angle), 2.34 * Math.sin(angle), .18);
+      lamp.rotation.z = angle + Math.PI / 2;
+      indicators.push(lamp);
+    }
+  }
+  const glow = new THREE.Color('#ffd28b');
+  const dark = new THREE.Color('#161f25');
   const updateDetails = detail ? addServerDetails(scene, cube, racks, boxes, packet.group) : null;
   const shards = new THREE.Group();
   scene.add(shards);
@@ -330,6 +343,12 @@ export function createServerRoom({detail=false,continuousPacket=false}={}) {
       place(packet.group.position, take.b, q);
       packet.group.position.y += .12 * Math.sin(p * Math.PI);
     }
+    indicators.forEach((lamp, i) => {
+      const order = Math.min(i, indicators.length - i) / 12;
+      const age = t - 157.72 - order * 1.23;
+      const intensity = clamp(age * 13) * Math.exp(-Math.max(0, age - .24) * 1.3);
+      lamp.material.color.copy(dark).lerp(glow, intensity);
+    });
     place(camera.position, take.c, q);
     place(aim, take.a, q);
     if (continuousPacket && (mode === 'lift' || mode === 'release')) {
@@ -356,7 +375,7 @@ export function createServerRoom({detail=false,continuousPacket=false}={}) {
     packet.shell.rotation.set(-tm * .65, tm * .81, tm * .73);
     packet.glow.quaternion.copy(camera.quaternion);
     packet.glow.material.uniforms.accent.value = onset;
-    packet.lights.intensity = 7 + onset * 4.2;
+    packet.lights.intensity = (portalSignal && mode === 'lift' ? 12 : 7) + onset * 4.2;
     packet.group.visible = mode !== 'trace' && mode !== 'oscilloscope' && mode !== 'rebuild';
     updateDetails?.({ t: tm, onset, roofVisible: roof.visible });
     shards.visible = mode === 'eclipse' || mode === 'orbit' || mode === 'reach' || mode === 'recover';

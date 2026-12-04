@@ -3945,7 +3945,7 @@ class Renderer {
       ctx.restore();
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.filter = 'none';
     }
-    const shx = J.rs(step, 71) * shake * 16 * u, shy = J.rs(step, 72) * shake * 11 * u;
+    const shx = opt.lockCamera ? 0 : J.rs(step, 71) * shake * 16 * u, shy = opt.lockCamera ? 0 : J.rs(step, 72) * shake * 11 * u;
     // ---------- content passes ----------
     const passes = [
       { pass: 'B', lag: 1.6 / 24, off: [-3.4 * chroma * u, -1.3 * chroma * u] },
@@ -3961,7 +3961,7 @@ class Renderer {
     // camera blur (focus pulls etc.) is applied ONCE to the whole content layer — a blur filter on every
     // individual draw call is extremely slow when a layout draws many text rows
     let layerBlur = 0, LX = null;
-    if (allowFilter && mainCut && J.CAMERA[mainCut.cam] && mainCut.cam !== 'push') {
+    if (!opt.lockCamera && allowFilter && mainCut && J.CAMERA[mainCut.cam] && mainCut.cam !== 'push') {
       try {
         const e0 = this.makeEnv(ctx, plan, mainCut, sc, { pass: 'main', t: tq, lt: tq - mainCut.start, ltb: tq - mainCut.start, step, scale, allowFilter, energy, beat: beatInfo });
         const c0 = J.CAMERA[mainCut.cam].get(e0, mainCut.camP || {});
@@ -3997,7 +3997,7 @@ class Renderer {
       // camera move for this cut (default: slow push-in)
       let cam = null;
       const CD = J.CAMERA[cut.cam] || J.CAMERA.push;
-      try { cam = CD.get(env, cut.camP || {}); } catch (e) { cam = null; }
+      try { if (!opt.lockCamera) cam = CD.get(env, cut.camP || {}); } catch (e) { cam = null; }
       cam = cam || {};
       const cs = cam.s ?? 1;
       X.translate(W / 2 + shx + P.off[0] + (cam.x || 0), H / 2 + shy + P.off[1] + (cam.y || 0));
@@ -21392,7 +21392,8 @@ reg('perspective', {
     for (let j = K; j >= 1; j--) {
       const z = j + ph;
       const q = at(z);
-      const a = ca * J.clamp((z - 1) / 0.6) * J.clamp((K + 1 - z) / 1.2) * (0.8 - 0.45 * (z / (K + 1)));
+      const cover = p.cover === undefined ? 1 : 1 - J.clamp(p.cover * (K + 1) - (K - j));
+      const a = ca * cover * J.clamp((z - 1) / 0.6) * J.clamp((K + 1 - z) / 1.2) * (0.8 - 0.45 * (z / (K + 1)));
       if (a <= 0.01) continue;
       const sk = side ? -p.vx * 14 * (1 - q.k) : 0;
       env.draw({ text, font: p.font, size: size * q.k, sy: side ? 1 : 0.8, skew: sk, x: q.x, y: q.y, track: 0.03, lead: 1.1, color: sc.sub, alpha: a, ghost: false });

@@ -1,6 +1,9 @@
 import { glitchToggle } from './glitch.mjs';
+import { avoidProtect } from './protect.mjs';
 
-const CHANNELS = ['#ff0000', '#00ff00', '#0000ff'];
+// 通道分离只用红 / 青两色：红 + 青相加仍然是原色，但错位时的边缘是红青重影，
+// 不再是红绿蓝彩虹（那种彩虹和全片的青/朱配色互相打架）。
+const CHANNELS = ['#ff0000', '#00ffff'];
 const caches = new WeakMap();
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 
@@ -82,14 +85,15 @@ function sampleRegion(c, state, region, dx, dy, x, y) {
   c.drawImage(state.source, sx, sy, w, h, x, y, w, h);
 }
 
-function chromaticPatch(c, state, region, offset, power, unit) {
+function chromaticPatch(c, state, region, offset, power, unit, dest) {
   const { channel, mixed } = state;
-  const { x, y, w, h, direction, polarity } = region;
+  const { w, h, direction, polarity } = region;
+  const { x, y } = dest;
   const distance = (8 + 46 * power) * unit * direction;
   const rowDrift = (2 + 10 * power) * unit * polarity;
   mixed.clearRect(0, 0, w, h);
   for (const [i, color] of CHANNELS.entries()) {
-    const shift = i - 1;
+    const shift = i ? 1 : -1;
     channel.globalCompositeOperation = 'copy';
     sampleRegion(channel, state, region, offset + shift * distance, shift * rowDrift, 0, 0);
     channel.globalCompositeOperation = 'multiply';
@@ -102,8 +106,9 @@ function chromaticPatch(c, state, region, offset, power, unit) {
   c.drawImage(mixed.canvas, 0, 0, w, h, x, y, w, h);
 }
 
-function monochromePatch(c, state, region, offset, power, stretch, unit) {
-  const { x, y, w, h, direction } = region;
+function monochromePatch(c, state, region, offset, power, stretch, unit, dest) {
+  const { w, h, direction } = region;
+  const { x, y } = dest;
   c.globalAlpha = clamp(power * 1.23);
   sampleRegion(c, state, region, offset * .8, direction * stretch * 9 * unit, x, y);
   c.globalCompositeOperation = 'color';
@@ -113,15 +118,16 @@ function monochromePatch(c, state, region, offset, power, stretch, unit) {
   c.globalCompositeOperation = 'source-over';
 }
 
-function drawDropouts(c, state, region, power, offset, ink, unit) {
-  const { x, y, w, h, kind, dropouts } = region;
+function drawDropouts(c, state, region, power, offset, ink, unit, dest) {
+  const { w, h, kind, dropouts } = region;
+  const { x: rx, y: ry } = dest;
   for (const [i, row] of dropouts.entries()) {
     const width = Math.min(w - row.x, row.w);
     if (width < 1) continue;
     const lineHeight = Math.max(1, Math.round((row.line ? 1.4 : 3 + power * 8) * unit));
     const height = Math.min(lineHeight, h - row.y);
     if (height < 1) continue;
-    const dx = x + row.x, dy = y + row.y;
+    const dx = rx + row.x, dy = ry + row.y;
     c.globalAlpha = clamp(power * (row.line ? .48 : 1.09));
     if (row.line || i % 4 === 1) {
       c.fillStyle = row.line ? ink : '#0a0b11';
@@ -152,19 +158,23 @@ export function drawV22Glitch(c, time, resources, width, height, pulse) {
   const stretch = power * (.85 + .15 * clamp(age / .045));
   const cool = pulse.cold || [2, 3, 4].includes(pulse.scene);
   const ink = cool ? '#85deec' : '#ff756e';
+  const bounds = { w: width, h: height };
   c.save();
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalCompositeOperation = 'source-over';
   for (const region of state.regions) {
     const { kind, x, y, direction } = region;
+    // 落点避开人物面部：相交就挪到最近的空位，挪不开整块不画（src/protect.mjs）。
+    const dest = avoidProtect({ x, y, w: region.w, h: region.h }, resources.protect, bounds);
+    if (!dest) continue;
     const offset = direction * (19 + tier * 22) * stretch * unit;
-    if (kind === 'rgb') chromaticPatch(c, state, region, offset, power, unit);
-    else if (kind === 'mono') monochromePatch(c, state, region, offset, power, stretch, unit);
+    if (kind === 'rgb') chromaticPatch(c, state, region, offset, power, unit, dest);
+    else if (kind === 'mono') monochromePatch(c, state, region, offset, power, stretch, unit, dest);
     else {
       c.globalAlpha = clamp(power * 1.34);
-      sampleRegion(c, state, region, offset * 1.15, 0, x, y);
+      sampleRegion(c, state, region, offset * 1.15, 0, dest.x, dest.y);
     }
-    drawDropouts(c, state, region, power, offset, ink, unit);
+    drawDropouts(c, state, region, power, offset, ink, unit, dest);
   }
   c.restore();
   return true;

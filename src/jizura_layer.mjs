@@ -14,10 +14,18 @@ import { editorialShotAt } from './transitions.mjs';
 import { finaleLyricFraming } from './v20_lyric_camera.mjs';
 import { drawV22FinaleLyric } from './v22_lyric_style.mjs';
 import { lyricShakeAt } from './v22_rhythm.mjs';
+import { IMPACT_BEAT, DIVE_END } from './v25_impact.mjs';
 import { finaleShotAnchorAt, finaleShotPlanAt, drawV23FinaleLyric } from './v23_lyric_style.mjs';
 import { isPaperMontage, montageAt } from './v30_montage.mjs';
 
 const W = 1920, H = 1080;
+const HEAT_FROM = 12844 / 60, HEAT_TO = 12874 / 60;
+const leftLyrics = new Set(['L092','L093','L094','L095']);
+const spelling = new Map([['L060',['お別かれ','お別れ']],['L079',['手放なす','手放す']]]);
+function corrected(line, text) {
+  const pair = spelling.get(line.id);
+  return pair ? text.replace(...pair) : text;
+}
 
 function script(src){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(Error(`Cannot load ${src}`));document.head.append(s)})}
 function stamp(t){const m=Math.floor(t/60),s=t-m*60;return `[${String(m).padStart(2,'0')}:${s.toFixed(3).padStart(6,'0')}]`}
@@ -106,9 +114,27 @@ function buildEnabled(){
 }
 
 export async function createJizuraLayer(data){
-  const direction=data.jizuraDirection;
+  let direction=data.jizuraDirection;
+  if(data.v37 && direction?.lines){
+    direction={...direction,lines:direction.lines.map(d=>{
+      const spellingFix=d.break ? {break:corrected(d,d.break)} : {};
+      if(d.id==='L004')return {...d,treat:'outline',...spellingFix};
+      if(leftLyrics.has(d.id))return {...d,layer:'front',plan:'data',cam:'push',...spellingFix};
+      return {...d,...spellingFix};
+    })};
+  }
   if(!direction||!direction.lines||!direction.lines.length) throw new Error('data/jizura_direction.json is required for the JIZURA lyric layer.');
-  const lines=data.lyrics.lines;
+  const lines=data.v37 ? data.lyrics.lines.map(line=>({...line,text:corrected(line,line.text)})) : data.lyrics.lines;
+  const translations=new Map();
+  let previousTranslation;
+  for(const line of lines){
+    const text=line.translation==='已经' && data.v37 ? '已经近在咫尺' : line.translation;
+    const joined=data.v37 && previousTranslation && Math.abs(line.time-previousTranslation.end)<.002 &&
+      (previousTranslation.text===text || (previousTranslation.text==='已经近在咫尺' && text==='近在咫尺'));
+    const entry=joined ? {...previousTranslation,end:line.end} : {text,start:line.time,end:line.end};
+    translations.set(line.id,entry);
+    previousTranslation=entry;
+  }
   const lrc=buildLrc(lines,direction);
   const isFinaleLine=line=>line&&data.finaleEdit&&line.time>=data.finaleEdit.start&&line.time<data.finaleEdit.end;
   // V22 stripped the finale down to one static cut per line. V23 keeps the director's
@@ -195,6 +221,12 @@ export async function createJizuraLayer(data){
       const cityInk=city&&shot.mode!=='eye'&&direction.plans[opposite]?opposite:reactorInk;
       const paper=data.v31&&isPaperMontage(montageAt(data,shot,t));
       const plan=probe?.[line.id]||(paper?'light':cityInk);
+      if(data.v37){
+        if(line.id==='L004')return {line,d,plan:'data',plane:'front'};
+        if(line.id==='L062')return {line,d,plan:paper?'light':'dark',plane:'front',placement:shot?.mode==='portrait'?'right':null};
+        if(line.id==='L063'&&shot?.mode==='eye')return {line,d,plan:montageAt(data,shot,t)==='eye-negative'?'data':'light',plane:'front'};
+        if(leftLyrics.has(line.id))return {line,d,plan:'data',plane:'front',placement:shot?.mode==='hand'?'hand-left':'left'};
+      }
       return {line,d,plan,plane:d.layer==='behind'?'back':'front',interlude:false,cityEye:city&&shot.mode==='eye'};
     }
     const gap=gapAt(t);
@@ -226,24 +258,37 @@ export async function createJizuraLayer(data){
   const TRANSLATION_FG = '#E9EDE5';
   function drawTranslation(c,state){
     const line=state.line;
-    if(!line||!line.translation) return;
+    const translation=line && translations.get(line.id);
+    if(!translation?.text) return;
     // Only fade in. Repeated lines share the same Chinese text, so an out-fade would
     // make the subtitle flicker on every repetition.
-    const fade=clamp((state.t-line.time)/0.12,0,1);
+    const fade=clamp((state.t-translation.start)/0.12,0,1);
     if(fade<=0) return;
     c.save();
-    const scrim=c.createLinearGradient(0,H-190,0,H);
+    const scrim=c.createLinearGradient(0,H-210,0,H);
     scrim.addColorStop(0,hexA(TRANSLATION_BG,0));
     scrim.addColorStop(1,hexA(TRANSLATION_BG,0.26));
-    c.fillStyle=scrim;c.fillRect(0,H-190,W,190);
-    const x=112,y=H-74;
+    c.fillStyle=scrim;c.fillRect(0,H-210,W,210);
+    // 基线抬到 H-96：字脚离底部 HUD 进度线（y=1021）还有 20 多像素，不再压住页脚。
+    const x=112,y=H-96;
     c.font='34px "Noto Sans SC", "Noto Sans JP", sans-serif';
     c.textBaseline='alphabetic';c.textAlign='left';
     c.lineJoin='round';c.miterLimit=2;c.lineWidth=7;
     c.strokeStyle=hexA(TRANSLATION_BG,0.92*fade);
     c.fillStyle=hexA(TRANSLATION_FG,fade);
-    c.strokeText(line.translation,x,y);
-    c.fillText(line.translation,x,y);
+    c.strokeText(translation.text,x,y);
+    c.fillText(translation.text,x,y);
+    c.restore();
+  }
+  // 字幕固定在屏幕空间，不跟随歌词镜头推拉：跟着推拉时它会被推到底部 HUD 上，
+  // 放大时还会被推出画面。阅读层的稳定性优先于「和歌词一起动」。
+  function subtitle(c,t,width,height){
+    const state=stateAt(t);
+    if(!state) return;
+    state.t=t;
+    c.save();
+    c.setTransform(width/W,0,0,height/H,0,0);
+    drawTranslation(c,state);
     c.restore();
   }
 
@@ -265,7 +310,30 @@ export async function createJizuraLayer(data){
         // noPost: the engine's transparent post pass multiplies the layer alpha by itself once per
         // active impact event, so an emphasised line (chroma + shake) fades the whole lyric away.
         // The film's own glitch pass drives the screen-level impact instead.
-        if(data.v23&&state.finale) drawV23FinaleLyric(window.J,window.JZ,state.plan,layer,data,t);
+        const heat=data.v37&&state.line?.id==='L107';
+        const lockedTitle=heat&&t>=HEAT_FROM&&t<HEAT_TO;
+        const arrival=data.v37&&state.line?.id==='L126'&&t<DIVE_END;
+        if(lockedTitle){
+          const cut=built.plan.cuts.find(c=>c.text.includes('熱異常')&&c.start>=state.line.time-.005&&c.end<=state.line.end+.005);
+          if(cut){
+            const saved={cam:cut.cam,enter:cut.enter,exit:cut.exit,hold:cut.hold,treat:cut.treat,treatP:cut.treatP};
+            const shot=editorialShotAt(data,t);
+            Object.assign(cut,{cam:'fixed',enter:'cut',exit:'cut',hold:'still',
+              treat:shot.id%2===0?'outlineFill':'doubleOutline',treatP:{k:.035,a:.032,b:.022,c:2}});
+            try{window.JZ.drawPlan(state.plan,layer,(cut.start+cut.end)/2,'front',{noPost:true,noGhost:true,lockCamera:true});}
+            finally{Object.assign(cut,saved);}
+          }
+        }else if(arrival){
+          const age=t-IMPACT_BEAT;
+          const cut=window.J.cutAt(built.plan,t);
+          if(cut?.layout==='perspective'){
+            const params=cut.params,treat=cut.treat;
+            cut.params={...params,guides:false,cover:clamp((age+.85)/.85,0,1)};
+            if(age>=0)cut.treat='outline';
+            try{drawV23FinaleLyric(window.J,window.JZ,state.plan,layer,data,t,{noGhost:true,lockCamera:true});}
+            finally{cut.params=params;cut.treat=treat;}
+          }else drawV23FinaleLyric(window.J,window.JZ,state.plan,layer,data,t);
+        }else if(data.v23&&state.finale) drawV23FinaleLyric(window.J,window.JZ,state.plan,layer,data,t);
         else if(data.v22&&state.finale) drawV22FinaleLyric(window.J,window.JZ,state.plan,layer,data,t,state.line.time);
         else window.JZ.drawPlan(state.plan,layer,t,'front',{noPost:true});
         const shake=state.line?lyricShakeAt(data,t):null;
@@ -279,8 +347,19 @@ export async function createJizuraLayer(data){
           }
           c.shadowColor='#10080DE8';
           c.shadowBlur=10*Math.hypot(c.getTransform().a,c.getTransform().b);
-          const [x,y]=data.v23?finaleShotAnchorAt(data,t,state.d.layout):data.v22?[0,0]:[-W/2,-H/2];
+          const [x,y]=lockedTitle||arrival?[0,0]:data.v23?finaleShotAnchorAt(data,t,state.d.layout):data.v22?[0,0]:[-W/2,-H/2];
           c.drawImage(canvas,x,y,W,H);
+          c.restore();
+        }else if(state.placement){
+          const left=state.placement!=='right';
+          const hand=state.placement==='hand-left';
+          c.save();
+          c.translate(hand?310:left?520:1420, hand?675:left?510:490);
+          const scale=hand?.66:left?.73:.77;
+          c.scale(scale,scale);
+          c.shadowColor='#090C13';
+          c.shadowBlur=16*Math.hypot(c.getTransform().a,c.getTransform().b);
+          c.drawImage(canvas,-W/2,-H/2,W,H);
           c.restore();
         }else if(state.cityEye){
           c.save();
@@ -292,8 +371,7 @@ export async function createJizuraLayer(data){
         if(shake)c.restore();
       }
     }
-    if(plane==='front') drawTranslation(c,state);
   }
 
-  return {draw,info,lrc:lrc.lrc,finaleReadingAt:t=>isFinaleLine(lineAt(t))};
+  return {draw,subtitle,info,lrc:lrc.lrc,finaleReadingAt:t=>isFinaleLine(lineAt(t))};
 }

@@ -97,7 +97,7 @@ export function finaleShotAnchorAt(data, time, layout) {
 // then re-ink the cuts that are on screen during this shot. The ink is constant
 // inside one shot and changes with the cut, so the lyric style tracks the camera
 // while every JIZURA effect stays alive.
-export function drawV23FinaleLyric(J, JZ, name, ctx, data, time) {
+export function drawV23FinaleLyric(J, JZ, name, ctx, data, time, options) {
   const built = JZ.plans[name];
   if (!built) return;
   const plan = built.plan;
@@ -109,7 +109,7 @@ export function drawV23FinaleLyric(J, JZ, name, ctx, data, time) {
   const touched = [];
   let cut = J.cutAt(plan, from);
   while (cut && cut.start < to) {
-    if (!DIRECTED.has(cut.treat)) {
+    if (!DIRECTED.has(cut.treat) && cut.params?.cover === undefined) {
       touched.push({ cut, treat: cut.treat, treatP: cut.treatP });
       cut.treat = style.treat;
       cut.treatP = style.treatP;
@@ -117,7 +117,7 @@ export function drawV23FinaleLyric(J, JZ, name, ctx, data, time) {
     cut = plan.cuts[cut.index + 1] || null;
   }
   try {
-    JZ.drawPlan(name, ctx, time, 'front', { noPost: true });
+    JZ.drawPlan(name, ctx, time, 'front', { noPost: true, ...options });
   } finally {
     for (const entry of touched) {
       entry.cut.treat = entry.treat;

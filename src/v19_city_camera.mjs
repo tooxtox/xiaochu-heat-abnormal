@@ -122,7 +122,7 @@ function speedLimit(t) {
 }
 
 function setPose(camera, setup, progress) {
-  const { track, span, begin, fov, roll, reverse, mirror, quay } = setup;
+  const { track, span, begin, fov, roll, reverse, mirror, quay, waterline } = setup;
   // Mostly constant-speed travel with a soft initial/tail easing, not a zoom on the focal point.
   const travel = .72 * progress + .28 * smooth(progress);
   const p = begin + span * (reverse ? 1 - travel : travel);
@@ -131,6 +131,7 @@ function setPose(camera, setup, progress) {
   eye.x *= mirror;
   focus.x *= mirror;
   if (quay) focus.x -= mirror * (1.1 + p * 5.8);
+  if (waterline) { eye.y *= .39; focus.y *= .74; focus.x += 2.6; }
   if (camera.fov !== fov) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
@@ -188,7 +189,7 @@ function resolveActor(anchors, variant, setup, camera, shot) {
   return { position: new Vector3(...positions[best]), height: 2.05 };
 }
 
-function setupShot(camera, shot, cue, variant, anchors) {
+function setupShot(camera, shot, cue, variant, anchors, waterline) {
   const actor = (shot.mode === 'wide' || shot.mode === 'world') && cue?.segment !== 33;
   const insert = shot.mode === 'eye' || shot.mode === 'hand';
   const portrait = shot.mode === 'portrait';
@@ -205,17 +206,17 @@ function setupShot(camera, shot, cue, variant, anchors) {
     mirror: actor && (shot.mode === 'wide' || seed % 2 === 0) ? -1 : 1,
     fov: actor ? (shot.mode === 'wide' ? 50 : 46) : insert ? 46 : role === 'pass' ? 51 : 47,
     roll: variant === 'fracture' && role === 'pass' ? (seed % 2 ? .033 : -.033) : 0,
-    duration, variant, aspect: camera.aspect, quay: actor && variant === 'canal',
+    duration, variant, waterline, aspect: camera.aspect, quay: actor && variant === 'canal',
   };
   setup.subject = actor ? resolveActor(anchors, variant, setup, camera, shot) : null;
   return setup;
 }
 
 /** Evaluate absolute song time and return a fixed floor anchor for compositing if this is a wide shot. */
-export function updateDistrictCamera(camera, { t, shot, cue, variant, anchors }) {
+export function updateDistrictCamera(camera, { t, shot, cue, variant, anchors, waterline=false }) {
   let setup = cache.get(shot);
-  if (!setup || setup.variant !== variant || setup.aspect !== camera.aspect) {
-    setup = setupShot(camera, shot, cue, variant, anchors);
+  if (!setup || setup.variant !== variant || setup.waterline !== waterline || setup.aspect !== camera.aspect) {
+    setup = setupShot(camera, shot, cue, variant, anchors, waterline);
     cache.set(shot, setup);
   }
   setPose(camera, setup, clamp((t - shot.start) / setup.duration, 0, 1));

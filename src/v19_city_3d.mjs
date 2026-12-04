@@ -24,7 +24,7 @@ const FINALE_DISTRICTS = {24: 'plaza', 26: 'skyline', 27: 'fracture'};
 export const districtForCue = (cue, detail=true) =>
   (detail?FINALE_DISTRICTS[cue.segment]:null)??DISTRICTS[cue.segment]??'freight';
 
-export function createV19CityRoom({detail=false,finishedWindows=false,damageGrades=false,structuralDamage=false,smoke=false}={}){
+export function createV19CityRoom({detail=false,finishedWindows=false,damageGrades=false,structuralDamage=false,smoke=false,directed=false}={}){
   const districts = new Map();
   const starCamera = new PerspectiveCamera();
   return ({t,shot,music,camera,sceneCue,cityInk}) => {
@@ -50,7 +50,7 @@ export function createV19CityRoom({detail=false,finishedWindows=false,damageGrad
 
     district.update?.(t,music,cue);
     district.scene.userData.subject=updateDistrictCamera(camera,{
-      t,shot,music,cue,variant,route:district.route,anchors:district.anchors,
+      t,shot,music,cue,variant,route:district.route,anchors:district.anchors,waterline:directed&&variant==='canal'&&shot.id===1064,
     })??null;
     const {object,disc,corona,tint}=district.eclipse;
     const focus=red&&(shot.starFocus||shot.mode==='abstract');
@@ -66,7 +66,12 @@ export function createV19CityRoom({detail=false,finishedWindows=false,damageGrad
     u.zenith.value.set(red?'#760e22':damage===1?'#4e261e':look.zenith);
     u.time.value=t;
     district.sky.position.copy(camera.position);
-    object.visible=!last&&(!damageGrades||starRed);
+    object.visible = directed ? !last && (cue.id === 5 || shot.starFocus === true || shot.id === 1064)
+      : !last && (!damageGrades || starRed);
+    district.scene.userData.star = directed && object.visible ? object.position : null;
+    district.scene.userData.characterLight = directed && variant==='canal'
+      ? {key:'#AFCDED',bounce:'#54888D',shadow:'#111D33',sourceX:1560}
+      : null;
     object.scale.setScalar(radius);
     disc.rotation.set(1.23+.11*Math.sin(t*.22),-.14,.3*Math.sin(t*.075));
     corona.quaternion.copy(camera.quaternion);

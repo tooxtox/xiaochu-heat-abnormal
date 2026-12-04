@@ -1,20 +1,24 @@
 import {renderFrame,sceneAt,shotAt,clamp} from './film.mjs';
+import {currentEdition} from './edition.mjs';
 import {glitchToggle} from './glitch.mjs';
 const $=id=>document.getElementById(id), film=$('film'),ctx=film.getContext('2d'),audio=$('audio');
 const read=path=>fetch(path).then(r=>{if(!r.ok)throw Error(`加载失败 ${path}`);return r.json()});
-const query=new URLSearchParams(location.search),requestedVersion=query.get('v');
+const query=new URLSearchParams(location.search),requestedVersion=query.get('v')||(query.has('jizura')?'14':String(currentEdition));
 const version=requestedVersion==='21'?'20':requestedVersion;
-const v36=version==='36',v35=v36||version==='35',v34=v35||version==='34',v33=v34||version==='33',v32=v33||version==='32',v31=v32||version==='31',v30=v31||version==='30',v29=v30||version==='29',v28=v29||version==='28',v27=v28||version==='27',v26=v27||version==='26',v25=v26||version==='25',v24=v25||version==='24',v23=v24||version==='23',v22=v23||version==='22',v20=v22||version==='20',v19=v20||version==='19',v18=v19||version==='18',v17=v18||version==='17',v16=v17||version==='16',exporting=query.get('export')==='1';
+const v38=version==='38',v37=v38||version==='37',v36=v37||version==='36',v35=v36||version==='35',v34=v35||version==='34',v33=v34||version==='33',v32=v33||version==='32',v31=v32||version==='31',v30=v31||version==='30',v29=v30||version==='29',v28=v29||version==='28',v27=v28||version==='27',v26=v27||version==='26',v25=v26||version==='25',v24=v25||version==='24',v23=v24||version==='23',v22=v23||version==='22',v20=v22||version==='20',v19=v20||version==='19',v18=v19||version==='18',v17=v18||version==='17',v16=v17||version==='16',exporting=query.get('export')==='1';
 const AUDIO_HINT='未找到音源：请把音频放到 assets/audio/song.m4a，或用「替换本地音源」载入。';
 let audioMissing=false;
 audio.addEventListener('error',()=>{audioMissing=true;$('status').textContent=AUDIO_HINT});
-const [config,features,cues,lyrics,baseShots,lyricDirection,sceneLayers,jizuraDirection]=await Promise.all([
+const [config,features,cues,lyrics,baseShots,lyricDirection,sceneLayers,jizuraDirection,v38Grade]=await Promise.all([
  read('./config.json'),read('./data/audio_features.json'),read('./data/cues.json'),
  read('./data/lyrics.json').catch(()=>({lines:[]})),read('./data/shots.json'),
  read('./data/lyric_direction.json').catch(()=>({cues:[]})),read('./data/scene_layers.json'),
  read('./data/jizura_direction.json').catch(()=>({lines:[]})).then(d=>d.lines&&d.lines.length?d:{lines:[],plans:{},interludes:[]}),
+ read('./data/v38_grade.json').catch(()=>null),
 ]);
-const data={config,features,cues,lyrics,shots:baseShots,lyricDirection,sceneLayers,jizuraDirection};
+const data={config,features,cues,lyrics,shots:baseShots,lyricDirection,sceneLayers,jizuraDirection,v38Grade};
+// V38：成片收尾层（影调表 + 柔光 + 暗角 + 颗粒）。?grade=0 可关掉收尾层做对照与实测。
+data.v38=v38;data.v38GradeOff=query.get('grade')==='0';
 if(v16){
  const [{applyV16Edit},cold,climax]=await Promise.all([
   import('./v16_edit.mjs'),read('./data/v16_cold_shots.json'),read('./data/v16_climax_shots.json'),
@@ -60,6 +64,8 @@ if(v33)data.v33=true;
 if(v34)data.v34=true;
 if(v35)data.v35=true;
 if(v36)data.v36=true;
+if(v37)data.v37=true;
+if(v38)data.v38=true;
 if(v17){
  const [effects,space,reactor,archive,city,server,impact]=await Promise.all([
   import('./v17_front_fx.mjs'),import('./v17_space.mjs'),import('./v17_reactor_3d.mjs'),
@@ -71,8 +77,8 @@ if(v17){
  resources.frontSpace=space.drawV17SpaceFactory({
   reactor:()=>reactor.createReactorRoom({detail:v18}),
   archive:()=>archive.createArchiveRoom({detail:v18}),
-  city:v19?()=>city.createV19CityRoom({detail:v20,finishedWindows:v25,damageGrades:v26,structuralDamage:v27,smoke:v28}):city?.createCityRoom,
-  server:v19?()=>server.createServerRoom({detail:v20,continuousPacket:v29}):undefined,
+  city:v19?()=>city.createV19CityRoom({detail:v20,finishedWindows:v25,damageGrades:v26,structuralDamage:v27,smoke:v28,directed:v37}):city?.createCityRoom,
+  server:v19?()=>server.createServerRoom({detail:v20,continuousPacket:v29,portalSignal:v37}):undefined,
   impact:v25?()=>impact.createV25ImpactRoom({damage:v26?2:0,structuralDamage:v27,smoke:v28}):undefined,
  },{detail:v18,preferHighPerformance:v36});
 }
@@ -83,7 +89,7 @@ if(wantsJizura&&!hasJizuraInputs&&exporting){
 }
 if(wantsJizura&&hasJizuraInputs){
  const {createJizuraLayer}=await import('./jizura_layer.mjs');
- const jizura=await createJizuraLayer(data);resources.jizuraDraw=jizura.draw;resources.finaleReadingAt=jizura.finaleReadingAt;window.JIZURA_INFO=jizura.info;window.JIZURA_LRC=jizura.lrc;
+ const jizura=await createJizuraLayer(data);resources.jizuraDraw=jizura.draw;resources.jizuraSubtitle=jizura.subtitle;resources.finaleReadingAt=jizura.finaleReadingAt;window.JIZURA_INFO=jizura.info;window.JIZURA_LRC=jizura.lrc;
 }
 const characterFxCues=cues.characterFx||[];
 const reviews=[['消去循环 · 中量崩坏',9,1.2],['临近循环 · 中量崩坏',23,1.2],['低语循环 · 中量崩坏',37,1.2],['黑星循环Ⅰ · 中量崩坏',50,1.2],['背向循环 · 中量崩坏',71,1.2],['黑星循环Ⅱ · 中量崩坏',83,1.2],['终章循环 · 中量崩坏',118,1.2],['道路透视',33],['眼部竖排',65],['盐晶与泪',68],['鱼群海面',80],['燕迹与云',98],['掌心曲线',104],['热异常',107],['现实裂解 · 高潮崩坏',109]];
@@ -98,6 +104,8 @@ if(v23)sceneReviews.unshift(['第一高潮 · 信号故障',68.99],['终章 · �
 if(v24)sceneReviews.unshift(['V24 · 牵手句起拍',data.finaleEdit.fastFrom],['V24 · 黑星故障峰值',229.68]);
 if(v25)sceneReviews.unshift(['V25 · 城市窗户',42.65],['V25 · 黑星俯冲',229.64],['V25 · 黑星触地红光',231.28]);
 if(v30)sceneReviews.unshift(['V30 · 城市线稿快切',210.32],['V30 · 眼部插镜',211.67]);
+if(v37)sceneReviews.unshift(['V37 · 热异常题字',214.35],['V37 · 黑星触地',231.27],['V37 · 舱门信号',158.9]);
+if(v38)sceneReviews.unshift(['V38 · 机房影调',150.2],['V38 · 记忆房影调',98.4],['V38 · 人物轮廓光',78.85],['V38 · 手部插镜打光',175.9],['V38 · 终章红城',230.6]);
 if(v36)sceneReviews.unshift(['逐帧放射 · 黑星红城',195.89],['逐帧放射 · 冷色水城',127.03]);
 if(v35)sceneReviews.unshift(['三维折线 · 黑星红城',196.20],['三维折线 · 冷色水城',127.46],['新增红线稿 · 黑星广场',66.76],['新增红线稿 · 终章快切',220.00]);
 if(v34)sceneReviews.unshift(['冷色水城 · 白线稿',60.11],['冷色远景 · 白线稿',206.32],['终章 · 加长线稿',210.30]);
@@ -130,7 +138,7 @@ for(const s of cues.scenes){const b=document.createElement('button');b.textConte
 $('quality').onchange=e=>{film.width=+e.target.value;film.height=film.width*9/16;window.renderAt(time)};
 $('still').onclick=()=>{const a=document.createElement('a');a.href=film.toDataURL('image/png');a.download=`LAST-SIGNAL-${time.toFixed(3)}.png`;a.click()};
 document.onkeydown=e=>{if(/INPUT|SELECT|BUTTON/.test(e.target.tagName))return;if(e.code==='Space'){e.preventDefault();play()}if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(time+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?1:1/60))}};
-$('audioFile').onchange=e=>{const file=e.target.files[0];if(!file)return;pause();audio.src=URL.createObjectURL(file);$('status').textContent='已替换预览音源；离线导出请同步替换 assets/audio/song.m4a 并重新分析。'};
+$('audioFile').onchange=e=>{const file=e.target.files[0];if(!file)return;pause();audio.addEventListener('canplay',()=>{pause();audioMissing=false;audio.currentTime=time},{once:true});audio.src=URL.createObjectURL(file);$('status').textContent='已替换预览音源；离线导出请同步替换 assets/audio/song.m4a 并重新分析。'};
 function parseLyrics(raw,isJson){
   let result;
   if(isJson)result=JSON.parse(raw);
@@ -158,11 +166,33 @@ function parseLyrics(raw,isJson){
 }
 $('lyricFile').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;const previous=data.lyrics;
+ const input=e.target;input.disabled=true;pause();
+ const previousPlans=window.JZ ? {...window.JZ.plans} : null;
  try{
   const next=parseLyrics(await f.text(),f.name.toLowerCase().endsWith('.json'));
+  if(wantsJizura){
+   const direction=jizuraDirection.lines;
+   if(next.lines.length!==direction.length || next.lines.some((line,i)=>line.id!==direction[i].id)){
+    throw Error('此版本需要与 JIZURA 导演表行号一致的歌词 JSON。');
+   }
+   const jizuraDirection={...data.jizuraDirection,lines:direction.map((d,i)=>{
+    const {time,end,id,text}=next.lines[i];
+    const keepPhrases=text===lyrics.lines[i]?.text;
+    return {...d,id,time,end,...(keepPhrases?{}:{break:undefined,cuts:1,cutTech:undefined})};
+   })};
+   const {createJizuraLayer}=await import('./jizura_layer.mjs');
+   const jizura=await createJizuraLayer({...data,lyrics:next,jizuraDirection});
+   data.jizuraDirection=jizuraDirection;
+   resources.jizuraDraw=jizura.draw;
+   resources.jizuraSubtitle=jizura.subtitle;
+   resources.finaleReadingAt=jizura.finaleReadingAt;
+   window.JIZURA_INFO=jizura.info;
+   window.JIZURA_LRC=jizura.lrc;
+  }
   data.lyrics=next;await window.renderAt(time);
   $('status').textContent=`已加载 ${next.lines.length} 行本地歌词；${next.lines.some(l=>l.words.length)?'包含导入的词级时间，请检查对齐。':'仅含行级时间，未声明逐字对齐。'}`;
- }catch(err){data.lyrics=previous;$('status').textContent=`歌词格式错误：${err.message}`}
+ }catch(err){if(previousPlans)window.JZ.plans=previousPlans;data.lyrics=previous;$('status').textContent=`歌词格式错误：${err.message}`}
+ finally{input.disabled=false;input.value=''}
 };
 $('status').textContent=audioMissing?AUDIO_HINT:wantsJizura&&!hasJizuraInputs?'画面已就绪 · JIZURA 歌词需在本地准备（见 README）。':lyrics.lines.length?`已加载 ${lyrics.lines.length} 行场景歌词 · ${lyrics.timingNote||'请检查演唱时间。'}`:'画面粗剪已就绪 · 尚未导入本地歌词。';
 await window.renderAt(6);window.MV_READY=true;

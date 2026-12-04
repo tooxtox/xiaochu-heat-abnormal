@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { editions, currentEdition } from '../src/edition.mjs';
 import { projectRoot, startServer } from './serve.mjs';
 
 const root = projectRoot;
@@ -29,8 +30,8 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) errors.push(`console: ${message.text()}`); });
-  const edition = [36,35,34,33,32,31,30,29,28,27,26,25,24,23,22,20,19,18,17,16].find(n => flag(`v${n}`));
-  const version = edition ? `&v=${edition}` : useJizura ? '&jizura=1' : '';
+  const edition = editions.find(n => flag(`v${n}`)) ?? (useJizura ? currentEdition : null);
+  const version = edition ? `&v=${edition}` : '&v=14';
   const url = `${service.url}/?export=1&width=${width}&height=${height}${version}`;
   await page.goto(url, { waitUntil: 'load', timeout: 60000 });
   try {

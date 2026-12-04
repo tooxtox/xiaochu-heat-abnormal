@@ -6,6 +6,10 @@ import {drawCharacterFx,characterFxAt} from './character_fx.mjs';
 import {renderMotionFrame,cameraAt,editorialShotAt} from './transitions.mjs';
 import {activeLyricCues,drawLyricArt} from './lyric_art.mjs';
 import {applyGlitch,glitchAt,glitchToggle} from './glitch.mjs';
+import {finishFrame} from './grade.mjs';
+import {relight} from './relight.mjs';
+import {STAGE_LIGHT} from './stage_light.mjs';
+import {eyeInsertV38,handInsertV38} from './v38_inserts.mjs';
 import {drawLyricMotifs} from './lyric_motifs.mjs';
 import {drawColdInterlude} from './v16_cold_interlude.mjs';
 import {finaleVisual} from './v20_edit.mjs';
@@ -234,19 +238,39 @@ function terminal(c,t,data,x,y,w,h,color,mode='OBSERVE'){
 function observatory(c,t,data,color){architecture(c,t,color);terminal(c,t,data,95,640,370,230,color);terminal(c,t,data,1475,580,340,210,color)}
 // Stable shoe landmarks measured from the existing transparent originals (near shoe last).
 const FOOTPRINT={full:{w:1024,h:1536,shoes:[[454,1498,43],[555,1527,46]]},seated:{w:1536,h:1024,shoes:[[329,977,54],[521,1013,58]]}};
+// 面部在角色美术坐标里的矩形 [x, y, w, h]，用来让故障块避开人脸（src/protect.mjs）。
+// full / calm / fear / sad 直接由 rig 的 blink.eyes 推出（眼睛位置是美术标注过的）；
+// peace 是同一组半身像但闭眼、没有标注，借 calm 的；
+// seated 与 v16 / v17 的六张姿态图没有 rig，按立绘逐张实测。
+const FACE_ART={
+ seated:[596,118,204,194],
+ v16Look:[365,145,185,195],v16Reach:[220,160,205,175],v16Shield:[365,145,185,195],
+ v17Profile:[405,170,165,155],v17Dial:[205,220,115,150],v17Brace:[195,250,175,165],
+},FACE_SIBLING={peace:'calm'};
+function faceArtRect(resources,pose){
+ const rigs=resources.rigData,eyes=rigs?.[pose]?.blink?.eyes||rigs?.[FACE_SIBLING[pose]]?.blink?.eyes;
+ if(eyes?.length){
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(const eye of eyes)for(const [x,y] of eye.cover){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  const span=x1-x0,pad=span*.32;
+  return [(x0+x1)/2-span*.72,y0-pad,span*1.44,(y1-y0)+pad+span*.58];
+ }
+ return FACE_ART[pose]||null;
+}
+// 记录人物面部在设备像素里的矩形。故障层在所有内容之后绘制，所以这里只写不读。
+function noteFace(c,resources,pose,x,y,h){
+ // v16Look / v17Profile 这类只是取景修饰词，实际用的还是 full 立绘；
+ // 按真正取到的那张图来算，否则会拿到错误的美术坐标。
+ const key=resources[pose]?pose:'full',art=faceArtRect(resources,key),im=resources[key];
+ if(!art||!im)return;
+ const rig=resources.rigData?.[key],sourceH=rig?.height||im.height,sourceW=rig?.width||im.width,scale=h/sourceH;
+ const m=c.getTransform(),ax=x+(art[0]-sourceW/2)*scale,ay=y+(art[1]-sourceH)*scale;
+ const x0=m.a*ax+m.c*ay+m.e,y0=m.b*ax+m.d*ay+m.f;
+ const x1=m.a*(ax+art[2]*scale)+m.c*(ay+art[3]*scale)+m.e,y1=m.b*(ax+art[2]*scale)+m.d*(ay+art[3]*scale)+m.f;
+ (resources.protect??=[]).push({x:Math.min(x0,x1),y:Math.min(y0,y1),w:Math.abs(x1-x0),h:Math.abs(y1-y0)});
+}
 const FLOOR_TRAVEL={1:.04,2:.55,3:.04,4:.6,5:.4,6:.05,7:.04,8:.10,9:.42,10:.18};
-const STAGE_LIGHT={
- 1:{key:'#BCDCD6',bounce:'#3D7770',shadow:'#101B29',sourceX:980},
- 2:{key:'#ABD8CD',bounce:'#37746E',shadow:'#101C2A',sourceX:930},
- 3:{key:'#F9CD9A',bounce:'#9B5649',shadow:'#251622',sourceX:860},
- 4:{key:'#F3BC8A',bounce:'#9B503D',shadow:'#261720',sourceX:960},
- 5:{key:'#FFB080',bounce:'#96383D',shadow:'#281420',sourceX:1080},
- 6:{key:'#EDAA85',bounce:'#A35342',shadow:'#24141F',sourceX:990},
- 7:{key:'#FFF1CC',bounce:'#A29E71',shadow:'#4A483D',sourceX:1550},
- 8:{key:'#FFD19B',bounce:'#B13843',shadow:'#311525',sourceX:960},
- 9:{key:'#F7A078',bounce:'#9A334A',shadow:'#231221',sourceX:980},
- 10:{key:'#ABDAD0',bounce:'#326866',shadow:'#0C1A28',sourceX:1390},
-};
+// 场景主光表在 src/stage_light.mjs：人物与插镜（v38_inserts.mjs）共用。
 function floorX(c,x){const s=stages.get(c);return s?x-(s.t-s.s.start)*(THEME_TRAVEL[s.s.id]??12)*(FLOOR_TRAVEL[s.s.id]??0):x}
 const drawPlanted=(...args)=>drawCharacter(...args,true);
 // The lyric back plane is a reading layer, not part of the scene drawing, so it must not
@@ -305,18 +329,29 @@ function litCharacter(c,resources,t,x,y,h,pose,wind,opacity,light,planted){
  const anchor=artWidth/2+pad,base=h+pad;
  drawCharacterFx(local,resources,t,anchor,base,h,pose,wind,1,draw);
  const tone=resources.fxOverride?.style||resources.fx?.mode,mono=['mono','ink','print','fade'].includes(tone);
- const left=x>light.sourceX,keyColor=mono?'#D1D1D1':light.key,bounce=mono?'#5B5B5B':light.bounce,shadow=mono?'#171717':light.shadow;
- const g=local.createLinearGradient(left?pad:artWidth+pad,pad,left?artWidth+pad:pad,base);
- g.addColorStop(0,alpha(keyColor,.30));g.addColorStop(.39,alpha(keyColor,.025));g.addColorStop(.67,alpha(bounce,.145));g.addColorStop(1,alpha(shadow,.34));
- local.globalCompositeOperation='source-atop';local.fillStyle=g;local.fillRect(0,0,w/raster,hh/raster);
+ const left=x>light.sourceX;
+ if(resources.v38){
+  // V38：主光渐变之外再加轮廓光、环境光包裹与落地压暗（src/relight.mjs）。
+  const m2=c.getTransform(),dx=x-anchor,dy=y-base,dw=w/raster,dh=hh/raster,scale=Math.hypot(m2.a,m2.b);
+  relight(local,cache,{width:w,height:hh,raster,artWidth,pad:pad*raster,light,left,mono,resources,
+   rim:mono?.2:.5,wrap:mono?.08:.22,ground:planted?.3:0,
+   wrapSource:{canvas:c.canvas,sx:m2.a*dx+m2.c*dy+m2.e,sy:m2.b*dx+m2.d*dy+m2.f,sw:scale*dw,sh:scale*dh}});
+ }else{
+  const keyColor=mono?'#D1D1D1':light.key,bounce=mono?'#5B5B5B':light.bounce,shadow=mono?'#171717':light.shadow;
+  const g=local.createLinearGradient(left?pad:artWidth+pad,pad,left?artWidth+pad:pad,base);
+  g.addColorStop(0,alpha(keyColor,.30));g.addColorStop(.39,alpha(keyColor,.025));g.addColorStop(.67,alpha(bounce,.145));g.addColorStop(1,alpha(shadow,.34));
+  local.globalCompositeOperation='source-atop';local.fillStyle=g;local.fillRect(0,0,w/raster,hh/raster);
+ }
  c.save();c.globalAlpha*=opacity;c.drawImage(cache,x-anchor,y-base,w/raster,hh/raster);c.restore();
 }
-function character(c,resources,t,x,y,h,expression='full',wind=.3,opacity=1,{placed=false}={}){
- const st=stages.get(c),light=STAGE_LIGHT[st?.s.id],planted=Boolean(FOOTPRINT[expression]);
+function character(c,resources,t,x,y,h,expression='full',wind=.3,opacity=1,{placed=false,lighting=null}={}){
+ const st=stages.get(c),light=lighting??STAGE_LIGHT[st?.s.id],planted=Boolean(FOOTPRINT[expression]);
  if(!placed)x=floorX(c,x);
  if(light&&planted&&opacity>=.9&&c.globalAlpha>=.8)y=stageShadows(c,x,y,h,expression,light,st.s.id===7);
  paintLyricBack(c,resources);
  litCharacter(c,resources,t,x,y,h,expression,wind,opacity,light,planted);
+ // 只保护主角色：场景 2 的三层 4.5% 幽灵副本不算主体。
+ if(resources.v38&&opacity>=.9&&c.globalAlpha>=.8)noteFace(c,resources,expression,x,y,h);
 }
 function chair(c,x,y,h,daylight=false){
  const q=h/1024,px=v=>x+(v-768)*q,py=v=>y+(v-1013)*q;
@@ -534,7 +569,7 @@ function projectedCharacter(c,t,resources,expression,wind){
  // Fade only at the edge of the moving lens; never substitute another screen position.
  const visible=ease((height-42)/65)*ease((1330-height)/250)*
   ease((x+230)/145)*ease((W+230-x)/145)*ease((H+155-y)/90);
- if(visible>.01)character(c,resources,t,x,y,height,expression,wind,visible,{placed:true});
+ if(visible>.01)character(c,resources,t,x,y,height,expression,wind,visible,{placed:true,lighting:resources.frontSpace.characterLight});
 }
 
 function depthServer(c,t,resources,data,scene,shot,music){
@@ -578,9 +613,9 @@ function drawCityStage(c,t,resources,data,s,shot,narrativeShot,color,context,mus
  if(!resources.frontSpace?.(c,'city',t,shot,music,s))return false;
  const mode=shot.mode;
  if(mode==='eye'){
-  eyeInsert(c,t,resources,s,narrativeShot,color,true);
+  (data.v38?eyeInsertV38:eyeInsert)(c,t,resources,s,narrativeShot,color,true);
  }else if(mode==='hand'){
-  handInsert(c,t,resources,s,narrativeShot,color,flower,true);
+  (data.v38?handInsertV38:handInsert)(c,t,resources,s,narrativeShot,color,flower,true);
  }else if(s.segment===33){
   if(mode==='portrait'){
    character(c,resources,t,1395,1115,1105,'peace',.15,1,{placed:true});
@@ -591,7 +626,7 @@ function drawCityStage(c,t,resources,data,s,shot,narrativeShot,color,context,mus
   const pose=shot.pose&&resources[shot.pose]?shot.pose:'fear';
   const looksRight=pose==='v17Profile';
   const x=looksRight||s.id===5?595:1370;
-  character(c,resources,t,x,1144,pose==='fear'?1165:1050,pose,1,1,{placed:true});
+  character(c,resources,t,x,1144,pose==='fear'?1165:1050,pose,1,1,{placed:true,lighting:resources.frontSpace.characterLight});
   nearBarrier(c,t,{side:x<960?-1:1,y:1047,reach:410,rim:color,travel:context.local*6});
  }else if((mode==='world'||mode==='wide')&&!shot.starFocus){
   if(data.v19){
@@ -620,6 +655,7 @@ function drawCityStage(c,t,resources,data,s,shot,narrativeShot,color,context,mus
 function renderBaseFrame(c,t,resources,data,width=W,height=H){
  configurePalette(data.config.palette);
  resources.fx=characterFxAt(data,t);
+ resources.v38=!!data.v38;
  const cue=sceneAt(t,data),shot=shotAt(t,data);
  const visual=finaleVisual(data,t,shot);
  const s=visual!==null&&visual!==cue.id?{...cue,id:visual,color:visual===5?'#D93B4A':cue.color}:cue;
@@ -643,10 +679,12 @@ function renderBaseFrame(c,t,resources,data,width=W,height=H){
  const ctxExtra={local,energy:music.energy,progress};
  const montage=montageAt(data,shot,t);
  c.save();
+ resources.lineFlashStar=null;
  if(data.v25&&t+1e-8>=DIVE_START&&t+1e-8<DIVE_END&&resources.frontSpace?.(c,'impact',t,shot,music,s)){
   paintLyricBack(c,resources);
  }
- else if(montage&&drawFinaleMontage(c,t,resources,s,shot,music,montage,data.v33?lineArtEntry(shot,data)??shot.start:shot.start,data.v35,data.v36)){
+ else if(montage&&drawFinaleMontage(c,t,resources,s,shot,music,montage,data.v33?lineArtEntry(shot,data)??shot.start:shot.start,data.v35,data.v36,data.v37)){
+  if(data.v37&&montage.endsWith('-city')) resources.lineFlashStar=resources.frontSpace.star;
   paintLyricBack(c,resources);
  }
  else if(drawCityStage(c,t,resources,data,s,shot,narrativeShot,color,ctxExtra,music)){}
@@ -663,11 +701,11 @@ function renderBaseFrame(c,t,resources,data,width=W,height=H){
  else if(mode==='portrait'&&shot.pose&&resources[shot.pose]){climaxPortrait(c,t,resources,data,s,shot,ctxExtra)}
  else if(frontShot&&frontExterior(c,t,resources,data,s,shot,color,ctxExtra,music)){}
  else if(mode==='eye'&&s.id<10){
-  eyeInsert(c,t,resources,s,narrativeShot,color);
+  (data.v38?eyeInsertV38:eyeInsert)(c,t,resources,s,narrativeShot,color);
   // Keep the reactor close-up in the same exposure range as the adjacent half-beat cuts.
   if(visual===8&&s.segment===28){c.fillStyle='#26152083';c.fillRect(0,0,W,H)}
  }
- else if(mode==='hand'&&s.id<11){handInsert(c,t,resources,s,narrativeShot,color,flower)}
+ else if(mode==='hand'&&s.id<11){(data.v38?handInsertV38:handInsert)(c,t,resources,s,narrativeShot,color,flower)}
  else if(mode==='world'&&worldShot(c,t,resources,data,s,shot,color,progress)){}
  else if(s.id===1){
   environment(c,t,data,s,color,ctxExtra);
@@ -851,6 +889,9 @@ function renderOverlay(c,t,resources,data,width,height){
  c.restore();
 }
 export function renderFrame(c,t,resources,data,width=W,height=H){
+ // 面部保护矩形每帧重置一次：转场会画两帧（当前 + 出场），两帧的人物都要保护，
+ // 所以不能在 renderBaseFrame 里清（那会把当前帧的矩形抹掉）。
+ resources.protect=null;
  renderMotionFrame(c,t,resources,data,width,height,renderBaseFrame);
  const shot=shotAt(t,data);resources.lyricContrast=!!shot.rhythm&&(shot.mode==='eye'||shot.mode==='hand');
  const followsFinale=resources.finaleReadingAt?.(t);
@@ -861,7 +902,7 @@ export function renderFrame(c,t,resources,data,width=W,height=H){
   ? glitchPulseAt(data,t,finaleVisual(data,t,shot)??sceneAt(t,data).id)
   : null;
  const beatGlitch=pulse&&v24GlitchAt(data,t,pulse);
- if(followsFinale){
+ if(followsFinale&&!data.v37){
   renderOverlay(c,t,resources,data,width,height);
   if(!paper){
    applyGlitch(c,t,data,resources,width,height);
@@ -873,18 +914,43 @@ export function renderFrame(c,t,resources,data,width=W,height=H){
    c.restore();
   }
  }
- if(lineFlash!==null)drawLineArtFlash(c,shot,lineFlash,montage,width,height);
+ function flashLineArt(){
+  if(lineFlash===null)return;
+  let star=resources.lineFlashStar;
+  const camera=cameraAt(data,t);
+  if(star&&camera.enabled){
+   const ax=W*camera.anchorX,ay=H*camera.anchorY;
+   const dx=(star[0]-ax)*camera.zoom,dy=(star[1]-ay)*camera.zoom;
+   const sin=Math.sin(camera.roll),cos=Math.cos(camera.roll);
+   star=[ax+camera.panX+cos*dx-sin*dy,ay+camera.panY+sin*dx+cos*dy];
+  }
+  drawLineArtFlash(c,shot,lineFlash,montage,width,height,star);
+ }
+ if(!data.v37)flashLineArt();
  // The current reading layer follows the incoming camera, but remains intact during
  // image wipes. Background keyword echoes still receive true scene occlusion.
  const camera=followsFinale?null:cameraAt(data,t,true);c.save();c.setTransform(1,0,0,1,0,0);
  if(camera?.enabled){const ax=width*camera.anchorX,ay=height*camera.anchorY;c.translate(ax+camera.panX*width/W,ay+camera.panY*height/H);c.rotate(camera.roll);c.scale(camera.zoom,camera.zoom);c.translate(-ax,-ay)}
  c.scale(width/W,height/H);if(resources.jizuraDraw)resources.jizuraDraw(c,t,data,'front');else drawLyricArt(c,t,resources,data,'front');c.restore();
- if(!followsFinale){
+ if(!followsFinale||data.v37){
   renderOverlay(c,t,resources,data,width,height);
   if(!paper){
    applyGlitch(c,t,data,resources,width,height);
    if(beatGlitch)resources.beatGlitch(c,t,resources,width,height,beatGlitch);
   }
  }
+ if(data.v37){
+  if(followsFinale&&data.v25&&t+1e-8>=IMPACT_BEAT&&t+1e-8<DIVE_END){
+   c.save();c.setTransform(width/W,0,0,height/H,0,0);
+   drawImpactExposure(c,t);
+   c.restore();
+  }
+  flashLineArt();
+ }
  if(!paper)resources.firstImpact?.(c,t,resources,data,width,height);
+ // 中文译文固定在屏幕空间，并且画在故障之后：阅读层不被故障块切碎，
+ // 也不会被歌词镜头推到底部 HUD 上（src/jizura_layer.mjs 的 subtitle）。
+ resources.jizuraSubtitle?.(c,t,data,width,height);
+ // V38 收尾层：影调、柔光、暗角与颗粒在所有内容层之后统一执行。
+ if(data.v38)finishFrame(c,t,data,resources,width,height,{paper,flash:lineFlash!==null});
 }

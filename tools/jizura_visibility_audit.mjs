@@ -11,8 +11,9 @@
 //
 // node tools/jizura_visibility_audit.mjs [--samples 3] [--out export] [--prefix v15h]
 import { chromium } from 'playwright';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { currentEdition } from '../src/edition.mjs';
 import { projectRoot, startServer } from './serve.mjs';
 import { transitionAt } from '../src/transitions.mjs';
 
@@ -20,6 +21,7 @@ const root = projectRoot;
 const argv = process.argv.slice(2);
 const arg = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const flag = n => argv.includes(`--${n}`);
+const edition = arg('edition', String(currentEdition));
 const samples = Number(arg('samples', 3));
 const width = Number(arg('width', 1920)), height = Number(arg('height', 1080));
 const prefix = arg('prefix', 'vis');
@@ -27,28 +29,18 @@ const outDir = path.resolve(root, arg('out', 'export'));
 const shotDir = path.join(outDir, `${prefix}-visibility`);
 mkdirSync(shotDir, { recursive: true });
 
-const readJson = p => JSON.parse(readFileSync(path.resolve(root, p), 'utf8'));
-const data = {
-  config: readJson('config.json'),
-  features: readJson('data/audio_features.json'),
-  cues: readJson('data/cues.json'),
-  lyrics: readJson('data/lyrics.json'),
-  shots: readJson('data/shots.json'),
-  lyricDirection: { cues: [] },
-  sceneLayers: { cues: [] },
-  jizuraDirection: readJson('data/jizura_direction.json'),
-};
-
 const browserPath = ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 const service = await startServer(root);
 const browser = await chromium.launch({ headless: true, ...(browserPath ? { executablePath: browserPath } : {}) });
-const report = { prefix, samples, width, height, lines: [], errors: [] };
+const report = { prefix, edition, samples, width, height, lines: [], errors: [] };
 try {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   page.on('pageerror', e => report.errors.push('pageerror: ' + e.message));
-  await page.goto(`${service.url}/?export=1&width=${width}&height=${height}&jizura=1`, { waitUntil: 'load', timeout: 60000 });
+  await page.goto(`${service.url}/?export=1&width=${width}&height=${height}&v=${encodeURIComponent(edition)}&jizura=1`, { waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction(() => typeof window.renderAt === 'function' && window.MV_READY === true, null, { timeout: 60000 });
+  const data = await page.evaluate(() => window.MVData);
+  if(!data.jizuraDirection?.lines.length || !data.lyrics?.lines.length) throw new Error('Missing local JIZURA inputs');
 
   // Install the measurement hook: stub drawPlan so only the Japanese layer disappears.
   await page.evaluate(() => {

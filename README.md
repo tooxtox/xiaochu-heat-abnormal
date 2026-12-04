@@ -1,8 +1,10 @@
 ﻿# 熱異常 / LAST SIGNAL
 
-原创角色小初的代码动画 MV，当前工程版本 V33。使用用户指定的 [25時、ナイトコードで。× KAITO / B 站 2DMV](https://www.bilibili.com/video/BV1eGZLBkE5X/)，保留源音频零点与全长 242.538333 秒。
+原创角色小初的代码动画 MV，当前工程版本 V38。使用用户指定的 [25時、ナイトコードで。× KAITO / B 站 2DMV](https://www.bilibili.com/video/BV1eGZLBkE5X/)，保留源音频零点与全长 242.538333 秒。
 
-V33 在两处高潮将城市和眼部线稿放在镜头后段，切入时加入白色或红色放射闪光。JIZURA 主歌词在重拍短促抖动。启动预览后打开 `http://127.0.0.1:4173/?v=33`。补齐下表所列音源和歌词数据后，可运行 `node tools/render.mjs --v33 --gpu --nvenc --output export/LAST-SIGNAL-1080p60-v33.mp4` 导出 1080p60 成片。
+V38 在 V37 之上加一层统一的成片收尾与打光。**影调**按场景段查表（`data/v38_grade.json`，由 `tools/v38_tone_table.mjs` 在浏览器里实测后反解），修正机房段「几乎全黑」与记忆段「近乎纯白」两处曝光；**收尾层**（`src/grade.mjs`）在所有内容之后统一做高光柔光、暗角与 30Hz 整数哈希颗粒。**打光**上，人物与手/眼插镜共用同一张场景主光表（`src/stage_light.mjs`），新增轮廓光、环境光包裹与落地压暗（`src/relight.mjs`）。**插镜**（`src/v38_inserts.mjs`）不再是贴纸：手部插镜有了真实空间（记忆段的窗光房间、暗场的观测甲板），眼部取景放大倍率封顶 2.2 倍、终章每三镜一次负片处理。**故障色块**改用红青重影（原来是红绿蓝彩虹），并避开人脸（`src/protect.mjs`）。**中文译文**固定在屏幕空间，不再被歌词镜头推到底部 HUD 上。预览首页默认加载当前版本，也可用 `?v=37` 查看上版，`?grade=0` 关掉收尾层做对照。补齐本地音源和歌词后，通过 `node tools/render.mjs --v38 --gpu --angle vulkan --cpu-2d --nvenc --output export/LAST-SIGNAL-1080p60-v38.mp4` 进行本地 GPU 导出。1080p60 仍是默认规格。
+
+V37 调整高潮题字、黑星坠落时的歌词层、机房舱门与冷色运河。可用 `?v=37` 预览，`node tools/render.mjs --v37 --gpu --angle vulkan --cpu-2d --nvenc --output export/LAST-SIGNAL-1080p60-v37.mp4` 导出。
 
 V23 重做终章的歌词层。3:14.233–3:51.600 的最后一段（120 镜、29 行歌词）恢复 JIZURA 的完整编排：导演表指定的版式、入场／退场／停留动效、装饰元素、镜头运动和逐切技术全部保留，V22 曾把这一段压成每行一张静止的字面。字面样式随镜头切换——四个视觉世界（黑星红云、警告、核心热异常、崩坏海面）各有自己的 JIZURA 配色与风格，字形墨色按镜头逐镜更换（轮廓、实心、双描边、竖向渐变、霓虹、排线），导演点名的 `glitchSplit`／`glow`／`neonOutline` 保持原样不被覆盖；文字锚点随镜头移动，始终避开画面主体。预览参数为 `?v=23`，可用 `node tools/render.mjs --v23 --gpu --nvenc --output export/LAST-SIGNAL-1080p60-v23.mp4` 导出。
 
@@ -113,6 +115,7 @@ node tools/privacy_scan.mjs
 
 设计与验收文档（均已发布在 `docs/`）：
 
+- `docs/V38.md`：第三十八版设计与验收（成片影调、收尾层、统一打光、插镜空间、故障色块收敛、字幕层级）。
 - `docs/V18.md`、`docs/QA-V18.md`：第十八版设计与验收（整片重排 230→177 镜、Three.js 城市五景与房间细节）。
 - `docs/V17.md`：第十七版设计与验收（前段重排 66→99 镜、Three.js 空间）。
 - `docs/V16.md`：第十六版设计与验收（高潮切点重剪、冷段扩写）。

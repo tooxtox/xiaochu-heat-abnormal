@@ -165,6 +165,8 @@ export function drawV17SpaceFactory(additionalRooms = {}, { detail = false, pref
   const rooms = {};
   function draw(c, which, t, shot, music, sceneCue = null, cityInk = null) {
     draw.subject = null;
+    draw.star = null;
+    draw.characterLight = null;
     const factory = additionalRooms[which];
     if (gl.isContextLost() || (!factory && which !== 'corridor' && which !== 'star')) return false;
     camera.up.set(0, 1, 0);
@@ -213,6 +215,13 @@ export function drawV17SpaceFactory(additionalRooms = {}, { detail = false, pref
       });
     }
     renderer.render(scene, camera);
+    draw.characterLight = scene.userData.characterLight;
+    if (scene.userData.star) {
+      const star = scene.userData.star.clone().project(camera);
+      if (Math.abs(star.x) <= 1 && Math.abs(star.y) <= 1 && Math.abs(star.z) <= 1) {
+        draw.star = [(1 + star.x) * 960, (1 - star.y) * 540];
+      }
+    }
     const actor = scene.userData.subject;
     if (actor?.position && Number.isFinite(actor.height)) {
       const foot = actor.position.clone().project(camera);

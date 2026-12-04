@@ -14,12 +14,13 @@
 //
 // A, B and C must agree bit for bit.
 //
-//   node tools/jizura_chunk_determinism.mjs [--boundary 24] [--span 2] [--fps 60]
+//   node tools/jizura_chunk_determinism.mjs [--boundary 24] [--span 2] [--fps 60] [--edition 38]
 import { chromium } from 'playwright';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { projectRoot, startServer } from './serve.mjs';
+import { currentEdition } from '../src/edition.mjs';
 
 const root = projectRoot;
 const argv = process.argv.slice(2);
@@ -30,6 +31,11 @@ const fps = Number(arg('fps', 60));
 // --no-jizura runs the same comparison without the JIZURA lyric layer, so a mismatch can
 // be attributed to the lyric layer or to the film itself.
 const withJizura = !process.argv.includes('--no-jizura');
+// Without an explicit edition the page falls back to V14 whenever `jizura=1` is present,
+// so the edition has to be named for this check to test the version you think it does.
+const edition = arg('edition', String(currentEdition));
+// 0 disables the warm-up, which is how the pre-V38 tool behaved.
+const warmReads = Number(arg('warm', 6));
 const width = Number(arg('width', 1920)), height = Number(arg('height', 1080));
 const outDir = path.resolve(root, arg('out', 'export/diag'));
 mkdirSync(outDir, { recursive: true });
@@ -42,7 +48,7 @@ const sha = buf => createHash('sha256').update(buf).digest('hex');
 
 async function openPage() {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
-  await page.goto(`${service.url}/?export=1&width=${width}&height=${height}${withJizura ? '&jizura=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(`${service.url}/?export=1&width=${width}&height=${height}&v=${encodeURIComponent(edition)}${withJizura ? '&jizura=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => typeof window.renderAt === 'function' && window.MV_READY === true, null, { timeout: 120000 });
   await page.evaluate(() => {
     // Hash the decoded pixels, not the PNG bytes: the browser's PNG encoder is not
@@ -65,10 +71,18 @@ async function openPage() {
       return fallback(data);
     };
   });
+  // Chrome switches a canvas to a different raster path on the fifth readback of a fresh
+  // worker, so a page's first frames differ from its later ones by ±1 on antialiased
+  // edges. tools/render.mjs already warms up before comparing for the same reason; without
+  // the same warm-up here, case B measures the cold start instead of "is a frame a function
+  // of its time". Every real chunk is warmed before its first frame is kept.
+  for (let i = 0; i < warmReads; i++) {
+    await page.evaluate(({ t, width, height }) => window.__grab(t, width, height), { t: 6, width, height });
+  }
   return page;
 }
 
-const report = { boundary, span, fps, width, height, withJizura, cases: [], errors: [] };
+const report = { boundary, span, fps, width, height, edition, warmReads, withJizura, cases: [], errors: [] };
 try {
   // A: one page walks 0 … boundary in order, then renders the boundary frame again.
   const pageA = await openPage();

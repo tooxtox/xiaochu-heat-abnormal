@@ -446,10 +446,12 @@ export function renderMotionFrame(c,t,resources,data,width=1920,height=1080,rend
  if(typeof renderBaseFrame!=='function')throw new TypeError('renderMotionFrame requires the unwrapped renderBaseFrame callback.');
  if(!resources.makeCanvas){renderBaseFrame(c,t,resources,data,width,height);return}
  const current=canvasFor(resources,'current-raw',width,height),currentContext=current.getContext('2d');reset(currentContext,width,height);renderBaseFrame(currentContext,t,resources,data,width,height);
+ const currentStar=resources.lineFlashStar;
  const currentFx=resources.fx,currentGlitch=resources.glitch,currentOverride=resources.fxOverride,camera=cameraAt(data,t),tr=transitionAt(data,t);
  if(!tr){drawCamera(c,current,camera,width,height);drawRush(c,t,data,width,height);return}
  const incoming=canvasFor(resources,'incoming-camera',width,height),incomingContext=incoming.getContext('2d');reset(incomingContext,width,height);drawCamera(incomingContext,current,camera,width,height);
  const previous=canvasFor(resources,'previous-raw',width,height),previousContext=previous.getContext('2d');reset(previousContext,width,height);renderBaseFrame(previousContext,tr.outgoingTime,resources,data,width,height);
+ resources.lineFlashStar=currentStar;
  resources.fx=currentFx;resources.glitch=currentGlitch;resources.fxOverride=currentOverride;
  const outgoing=canvasFor(resources,'outgoing-camera',width,height),outgoingContext=outgoing.getContext('2d');reset(outgoingContext,width,height);drawCamera(outgoingContext,previous,cameraAt(data,tr.outgoingTime),width,height);
  c.save();c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';compositeTransition(c,outgoing,incoming,tr,width,height);c.restore();

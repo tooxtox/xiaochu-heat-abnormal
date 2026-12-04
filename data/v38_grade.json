@@ -1,0 +1,302 @@
+{
+ "schemaVersion": 1,
+ "note": "V38 影调表：tools/v38_tone_table.mjs 实测生成；渲染时只查表，不做逐帧自动曝光。",
+ "measuredAt": {
+  "width": 480,
+  "height": 270,
+  "samples": 6,
+  "edition": "38"
+ },
+ "segments": {
+  "0.000": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "2.750": {
+   "look": "corridor",
+   "finish": {
+    "bloom": 0.12,
+    "vignette": 0.22,
+    "grain": 0.055
+   }
+  },
+  "24.383": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "29.633": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "34.883": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "40.317": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "46.683": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "52.267": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "57.183": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "62.433": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "68.967": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "74.233": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "79.467": {
+   "look": "corridor",
+   "finish": {
+    "bloom": 0.12,
+    "vignette": 0.22,
+    "grain": 0.055
+   }
+  },
+  "84.717": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "90.317": {
+   "look": "memory",
+   "finish": {
+    "bloom": 0.06,
+    "vignette": 0.16,
+    "grain": 0.045
+   },
+   "tone": {
+    "lift": 0,
+    "gamma": 0.8581,
+    "gain": 0.9248,
+    "sat": 1
+   }
+  },
+  "112.917": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "115.550": {
+   "look": "corridor",
+   "finish": {
+    "bloom": 0.12,
+    "vignette": 0.22,
+    "grain": 0.055
+   }
+  },
+  "118.167": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "123.417": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "128.667": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "134.650": {
+   "look": "server",
+   "finish": {
+    "bloom": 0.16,
+    "vignette": 0.24,
+    "grain": 0.06
+   },
+   "tone": {
+    "lift": 0.012,
+    "gamma": 1.0786,
+    "gain": 1.5281,
+    "sat": 1.06
+   }
+  },
+  "168.017": {
+   "look": "corridor",
+   "finish": {
+    "bloom": 0.12,
+    "vignette": 0.22,
+    "grain": 0.055
+   }
+  },
+  "188.983": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "194.233": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "199.467": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "204.733": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "209.967": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "212.583": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "215.217": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "220.617": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "225.850": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "229.633": {
+   "look": "default",
+   "finish": {
+    "bloom": 0.11,
+    "vignette": 0.2,
+    "grain": 0.05
+   }
+  },
+  "231.600": {
+   "look": "transmission",
+   "finish": {
+    "bloom": 0.14,
+    "vignette": 0.22,
+    "grain": 0.055
+   },
+   "tone": {
+    "lift": 0.012,
+    "gamma": 1,
+    "gain": 1.2809,
+    "sat": 1.05
+   }
+  },
+  "238.167": {
+   "look": "shutdown",
+   "finish": {
+    "bloom": 0.08,
+    "vignette": 0.26,
+    "grain": 0.06
+   }
+  }
+ }
+}

@@ -94,7 +94,8 @@ function cityInk(c,t,resources,scene,shot,music,paper,wrap) {
     const left=x===0?i:i-1, right=x===w-1?i:i+1;
     const upper=y===0?i:i-w, below=y===h-1?i:i+w;
     const dx=luma[right]-luma[left],dy=luma[below]-luma[upper];
-    const edge=Math.min(1,Math.max(0,(Math.abs(dx)*.94+Math.abs(dy)*.86-8)/42));
+    const threshold = wrap?.refined ? 13 + 8 * Math.max(0, 1 - Math.abs(y/h - .49) * 4) : 8;
+    const edge=Math.min(1,Math.max(0,(Math.abs(dx)*.94+Math.abs(dy)*.86-threshold)/42));
     const j=i*4;
     if(paper){
       const white=246-24*(1-luma[i]/255);
@@ -181,9 +182,9 @@ export function lineArtFlashAge(data, shot, time) {
   return age+1e-8<flashSeconds ? age : null;
 }
 
-export function drawLineArtFlash(c,shot,age,style,width,height){
+export function drawLineArtFlash(c,shot,age,style,width,height,star){
   const red=style==='red-city', eye=style.startsWith('eye-');
-  const x=eye?(shot.id%2===0?720:1140):960, y=eye?500:490;
+  const [x,y] = star ?? (eye ? [shot.id%2===0?720:1140,500] : [960,490]);
   const phase=age/flashSeconds, strength=(1-phase)**2;
   const radius=590+860*phase;
   const color=red?'255,26,52':'255,255,255';
@@ -216,10 +217,10 @@ export function drawLineArtFlash(c,shot,age,style,width,height){
   c.restore();
 }
 
-export function drawFinaleMontage(c,t,resources,scene,shot,music,style,entry=shot.start,wrapCity=false,stepped=false){
+export function drawFinaleMontage(c,t,resources,scene,shot,music,style,entry=shot.start,wrapCity=false,stepped=false,refined=false){
   const age=Math.max(0,t-entry);
   if(style==='red-city'||style==='paper-city'){
-    const wrap=wrapCity?{age,duration:shot.end-entry,stepped}:null;
+    const wrap=wrapCity?{age,duration:shot.end-entry,stepped,refined}:null;
     return cityInk(c,t,resources,scene,shot,music,style==='paper-city',wrap);
   }
   return style.startsWith('eye-')?eyes(c,resources,shot,age,style):

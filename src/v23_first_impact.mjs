@@ -39,6 +39,8 @@ export function drawV23FirstImpact(ctx, time, resources, data, width, height) {
   if (!stage) return false;
 
   if (tier === 3 && age < .115) {
+    // 面部保护矩形随帧变化，不能进缓存的 stage 对象，这里逐帧传进去。
+    stage.channelResources.protect = resources.protect;
     drawV22Glitch(ctx, time, stage.channelResources, width, height, {
       ...pulse, age: age * 1.85, index: index + 1709, level: .91,
     });

@@ -5,6 +5,7 @@
 // so all compositing is done with portable Canvas2D operators.
 
 import { signalWindowAt } from './signal_windows.mjs';
+import { avoidProtect } from './protect.mjs';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
@@ -234,6 +235,8 @@ export function applyGlitch(c, t, data, resources, width, height) {
   const s = source.getContext('2d'), k = scratch.getContext('2d'), p = split.getContext('2d'), o = output.getContext('2d');
   const unit = width / 1920;
   const strength = g.strength ?? 1;
+  // 人物面部保护矩形（src/protect.mjs）：数据块与负片不落在脸上。
+  const protect = resources.protect, bounds = { w: width, h: height };
 
   // 0. 原始帧：source 保持干净，作为所有位移采样的来源。
   prepare(s, width, height);
@@ -283,10 +286,12 @@ export function applyGlitch(c, t, data, resources, width, height) {
       const y = hash(g.seed * 4.7 + i * 5.3) * height - bh * .5;
       const sx = hash(g.seed * 5.9 + i * 2.7) * (width - bw * .4);
       const sy = hash(g.seed * 6.1 + i * 3.1) * (height - bh * .4);
+      const dest = avoidProtect({ x, y, w: bw, h: bh }, protect, bounds);
+      if (!dest) continue;
       o.save();
-      o.beginPath(); o.rect(x, y, bw, bh); o.clip();
+      o.beginPath(); o.rect(dest.x, dest.y, bw, bh); o.clip();
       o.globalAlpha = .72 * strength;
-      o.drawImage(source, sx, sy, bw * .30, bh * .30, x, y, bw, bh);
+      o.drawImage(source, sx, sy, bw * .30, bh * .30, dest.x, dest.y, bw, bh);
       o.restore();
     }
   }
@@ -416,11 +421,13 @@ export function applyGlitch(c, t, data, resources, width, height) {
       const bh = height * (.04 + hash(g.seed * 29.1 + i * 5.1) * .09);
       const x = hash(g.seed * 31.7 + i * 7.9) * (width - bw);
       const y = hash(g.seed * 37.9 + i * 9.7) * (height - bh);
+      const dest = avoidProtect({ x, y, w: bw, h: bh }, protect, bounds);
+      if (!dest) continue;
       o.save();
       composite(o, 'difference');
       o.globalAlpha = .72;
       o.fillStyle = '#FFFFFF';
-      o.fillRect(x, y, bw, bh);
+      o.fillRect(dest.x, dest.y, bw, bh);
       o.restore();
       o.globalAlpha = 1;
       o.globalCompositeOperation = 'source-over';
