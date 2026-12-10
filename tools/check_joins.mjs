@@ -19,7 +19,7 @@ function frames(file) {
 function decodedHashes(file, requested) {
   const selected = [...new Set(requested)].sort((a, b) => a - b);
   const filter = `select=${selected.map(frame => `eq(n\\,${frame})`).join('+')}`;
-  const output = command('ffmpeg', ['-v', 'error', '-nostdin', '-i', file, '-map', '0:v:0', '-an', '-vf', filter, '-frames:v', String(selected.length), '-fps_mode', 'passthrough', '-pix_fmt', 'yuv420p', '-f', 'framemd5', '-']);
+  const output = command('ffmpeg', ['-v', 'error', '-nostdin', '-i', file, '-map', '0:v:0', '-an', '-vf', filter, '-frames:v', String(selected.length), '-vsync', '0', '-pix_fmt', 'yuv420p', '-f', 'framemd5', '-']);
   const hashes = output.split(/\r?\n/).filter(line => line && !line.startsWith('#')).map(line => line.split(',').at(-1).trim());
   if (hashes.length !== selected.length) throw new Error(`Decoded ${hashes.length}/${selected.length} requested frames in ${file}`);
   return Object.fromEntries(selected.map((frame, index) => [frame, hashes[index]]));

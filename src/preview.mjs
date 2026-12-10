@@ -4,8 +4,9 @@ import {glitchToggle} from './glitch.mjs';
 const $=id=>document.getElementById(id), film=$('film'),ctx=film.getContext('2d'),audio=$('audio');
 const read=path=>fetch(path).then(r=>{if(!r.ok)throw Error(`加载失败 ${path}`);return r.json()});
 const query=new URLSearchParams(location.search),requestedVersion=query.get('v')||(query.has('jizura')?'14':String(currentEdition));
-const version=requestedVersion==='21'?'20':requestedVersion;
-const v38=version==='38',v37=v38||version==='37',v36=v37||version==='36',v35=v36||version==='35',v34=v35||version==='34',v33=v34||version==='33',v32=v33||version==='32',v31=v32||version==='31',v30=v31||version==='30',v29=v30||version==='29',v28=v29||version==='28',v27=v28||version==='27',v26=v27||version==='26',v25=v26||version==='25',v24=v25||version==='24',v23=v24||version==='23',v22=v23||version==='22',v20=v22||version==='20',v19=v20||version==='19',v18=v19||version==='18',v17=v18||version==='17',v16=v17||version==='16',exporting=query.get('export')==='1';
+const version=requestedVersion==='21'?'20':requestedVersion==='39'?String(currentEdition):requestedVersion;
+const v44=version==='44';
+const v43=v44||version==='43',v42=v43||version==='42',v41=v42||version==='41',v40=v41||version==='40',v38=v40||version==='38',v37=v38||version==='37',v36=v37||version==='36',v35=v36||version==='35',v34=v35||version==='34',v33=v34||version==='33',v32=v33||version==='32',v31=v32||version==='31',v30=v31||version==='30',v29=v30||version==='29',v28=v29||version==='28',v27=v28||version==='27',v26=v27||version==='26',v25=v26||version==='25',v24=v25||version==='24',v23=v24||version==='23',v22=v23||version==='22',v20=v22||version==='20',v19=v20||version==='19',v18=v19||version==='18',v17=v18||version==='17',v16=v17||version==='16',exporting=query.get('export')==='1';
 const AUDIO_HINT='未找到音源：请把音频放到 assets/audio/song.m4a，或用「替换本地音源」载入。';
 let audioMissing=false;
 audio.addEventListener('error',()=>{audioMissing=true;$('status').textContent=AUDIO_HINT});
@@ -16,9 +17,9 @@ const [config,features,cues,lyrics,baseShots,lyricDirection,sceneLayers,jizuraDi
  read('./data/jizura_direction.json').catch(()=>({lines:[]})).then(d=>d.lines&&d.lines.length?d:{lines:[],plans:{},interludes:[]}),
  read('./data/v38_grade.json').catch(()=>null),
 ]);
-const data={config,features,cues,lyrics,shots:baseShots,lyricDirection,sceneLayers,jizuraDirection,v38Grade};
+const data={config,features,cues,lyrics,shots:baseShots,lyricDirection,sceneLayers,jizuraDirection,v38Grade:v40?null:v38Grade};
 // V38：成片收尾层（影调表 + 柔光 + 暗角 + 颗粒）。?grade=0 可关掉收尾层做对照与实测。
-data.v38=v38;data.v38GradeOff=query.get('grade')==='0';
+data.v44=v44;data.v38=v38;data.v38GradeOff=query.get('grade')==='0';
 if(v16){
  const [{applyV16Edit},cold,climax]=await Promise.all([
   import('./v16_edit.mjs'),read('./data/v16_cold_shots.json'),read('./data/v16_climax_shots.json'),
@@ -66,6 +67,7 @@ if(v35)data.v35=true;
 if(v36)data.v36=true;
 if(v37)data.v37=true;
 if(v38)data.v38=true;
+let stageAt;
 if(v17){
  const [effects,space,reactor,archive,city,server,impact]=await Promise.all([
   import('./v17_front_fx.mjs'),import('./v17_space.mjs'),import('./v17_reactor_3d.mjs'),
@@ -74,13 +76,40 @@ if(v17){
   v25?import('./v25_impact_3d.mjs'):null,
  ]);
  resources.frontEffects=effects.drawFrontEffects;
- resources.frontSpace=space.drawV17SpaceFactory({
+ const roomFactories={
   reactor:()=>reactor.createReactorRoom({detail:v18}),
   archive:()=>archive.createArchiveRoom({detail:v18}),
   city:v19?()=>city.createV19CityRoom({detail:v20,finishedWindows:v25,damageGrades:v26,structuralDamage:v27,smoke:v28,directed:v37}):city?.createCityRoom,
   server:v19?()=>server.createServerRoom({detail:v20,continuousPacket:v29,portalSignal:v37}):undefined,
   impact:v25?()=>impact.createV25ImpactRoom({damage:v26?2:0,structuralDamage:v27,smoke:v28}):undefined,
- },{detail:v18,preferHighPerformance:v36});
+ };
+ const options={detail:v18,preferHighPerformance:v36};
+ if(v40){
+  const [rebuilt,{frontRooms},{middleRooms},{finalRooms}]=await Promise.all([
+   import('./v40_stages.mjs'),import('./v40_front_3d.mjs'),import('./v40_middle_3d.mjs'),import('./v40_final_3d.mjs'),
+  ]);
+  const {stages,factories}=rebuilt.prepareV40Stages(data,frontRooms,middleRooms,finalRooms);
+  if(v42)options.dressScene=(await import('./v42_sets_3d.mjs')).dressV42Scene;
+  else if(v41)options.dressScene=(await import('./v41_dressing_3d.mjs')).dressV41Scene;
+  let v43Dress=null;
+  if(v43){
+   v43Dress=(await import('./v43_dress.mjs')).dressV43Scene;
+   const base=options.dressScene;
+   options.dressScene=(scene,context)=>{base?.(scene,context);v43Dress(scene,context);};
+  }
+  const spaceDraw=v43
+   ?(await import('./v43_space.mjs')).drawV43SpaceFactory({...roomFactories,...factories},{dressScene:options.dressScene,shots:data.shots.shots,dof:v44})
+   :space.drawV17SpaceFactory({...roomFactories,...factories},options);
+  window.__space=spaceDraw;
+  if(!spaceDraw)$('status').textContent='V40 需要启用 WebGL 2，请使用支持硬件加速的浏览器。';
+  resources.frontSpace=rebuilt.routeV40Space(spaceDraw,stages);
+  stageAt=time=>rebuilt.v40StageAt(stages,time);
+  data.v40=true;
+  data.v40Stages=stages;
+  $('edition').textContent=`XIAOCHU — LAST OBSERVATORY / V${version} 3D`;
+  $('previewFooter').textContent=v44?'按 181.8 BPM 鼓点切镜、叠加白描/差分/特效，远景场景启用三维景深与分场景电影调色（?dof=0 / ?grade=0 对照）。':'沿用 V38 的剪辑、日中歌词与角色素材。每个 3D 场景只占连续的一段，可在时间轴下方逐场定位。';
+ }
+ else resources.frontSpace=space.drawV17SpaceFactory(roomFactories,options);
 }
 const wantsJizura=v16||query.get('jizura')==='1';
 const hasJizuraInputs=lyrics.lines.length>0&&jizuraDirection.lines.length>0;
@@ -115,6 +144,11 @@ if(v31)sceneReviews.unshift(['V31 · 第一高潮插镜',70.67],['V31 · 终章�
 if(v29)sceneReviews.unshift(['V29 · 机房入场',134.68],['V29 · 竖井到返程',164.05]);
 if(v28)sceneReviews.unshift(['V28 · 红城黑烟',66.2],['V28 · 橙城薄烟',36.6]);
 if(v26)sceneReviews.unshift(['深色正常街区',42.65],[v27?'橙色 · 局部墙面破损':'橙色 · 局部起火',48.15],['红色 · 楼层坍塌',66.20]);
+if(v40){
+ sceneReviews.splice(0,sceneReviews.length,...data.v40Stages.map(stage=>[stage.title,stage.start]));
+ if(v44)sceneReviews.unshift(['远景景深 · 燃旗高架',48.0],['第一高潮 · 鼓点快切',68.96],['记忆中庭 · 人物回归',96.0],['二段疾走 · 差分与白描',113.28],['分层机房 · 冷青滤镜',155.5],['终章崩坏 · BPM 紧切',207.55],['热异常核心 · 差分特写',214.0]);
+ reviews.length=0;
+}
 $('fxReview').replaceChildren(new Option('跳转查看歌词与场景',''),...sceneReviews.map(([label,t])=>new Option(`${label} · ${t.toFixed(2)}s`,String(t))),...reviews.map(([label,n,offset=.25])=>new Option(`${label} · ${lyrics.lines[n-1]?.time.toFixed(2)||'0'}s`,String((lyrics.lines[n-1]?.time||0)+offset))));
 resources.makeCanvas=(width,height)=>{const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;return canvas};
 window.MVResources=resources;
@@ -122,8 +156,31 @@ await Promise.all(Object.entries(config.images).map(async([key,path])=>{const im
 await Promise.all(['Noto Serif JP','Noto Sans JP','Noto Sans SC'].map(name=>document.fonts.load(`32px "${name}"`)));await document.fonts.ready;window.MV={duration:config.duration,fps:config.fps};window.MVData=data;
 let time=0,playing=false,clockOrigin=0;
 const format=t=>`${Math.floor(t/60).toString().padStart(2,'0')}:${(t%60).toFixed(3).padStart(6,'0')}`;
-window.renderAt=async(t,size={})=>{if(size.width&&film.width!==size.width){film.width=size.width;film.height=size.height||size.width*9/16}time=clamp(t,0,config.duration);renderFrame(ctx,time,resources,data,film.width,film.height);if(!exporting){$('seek').value=time;$('clock').value=format(time);const sh=shotAt(time,data);$('scene').textContent=`${sceneAt(time,data).label} / SHOT ${String(sh.id).padStart(3,'0')} / ${sh.mode}`;drawWave()}return true};
-function drawWave(){const canvas=$('wave'),c=canvas.getContext('2d'),w=canvas.width;c.fillStyle='#0C171C';c.fillRect(0,0,w,88);const a=features.envelope;for(let i=0;i<w;i++){const v=a[Math.floor(i/w*a.length)]||0;c.fillStyle='#294f4c';c.fillRect(i,44-v*34,1,Math.max(1,v*68))}for(const s of shots.shots){const x=s.start/config.duration*w;c.fillStyle='#ED8B5040';c.fillRect(x,24,1,64)}for(const s of cues.scenes){const x=s.start/config.duration*w;c.fillStyle=s.color;c.fillRect(x,0,1,88);c.font='10px Consolas';c.fillText(String(s.id).padStart(2,'0'),x+4,14)}c.fillStyle='#e9acc8';c.fillRect(time/config.duration*w-1,0,2,88)}
+window.renderAt=async(t,size={})=>{if(size.width&&film.width!==size.width){film.width=size.width;film.height=size.height||size.width*9/16}time=clamp(t,0,config.duration);renderFrame(ctx,time,resources,data,film.width,film.height);if(!exporting){$('seek').value=time;$('clock').value=format(time);const sh=shotAt(time,data);$('scene').textContent=`${v40?stageAt(time).title:sceneAt(time,data).label} / SHOT ${String(sh.id).padStart(3,'0')} / ${sh.mode}`;drawWave()}return true};
+function drawWave(){
+ const canvas=$('wave'),c=canvas.getContext('2d'),width=canvas.width;
+ c.fillStyle='#0C171C';
+ c.fillRect(0,0,width,88);
+ const envelope=features.envelope;
+ c.fillStyle='#294f4c';
+ for(let i=0;i<width;i++){
+  const amplitude=envelope[Math.floor(i/width*envelope.length)]||0;
+  c.fillRect(i,44-amplitude*34,1,Math.max(1,amplitude*68));
+ }
+ c.fillStyle='#ED8B5040';
+ for(const shot of (v40?data.shots:shots).shots){
+  c.fillRect(shot.start/config.duration*width,24,1,64);
+ }
+ for(const [i,scene] of (v40?data.v40Stages:cues.scenes).entries()){
+  const x=scene.start/config.duration*width;
+  c.fillStyle=scene.color;
+  c.fillRect(x,0,1,88);
+  c.font='10px Consolas';
+  c.fillText(String(v40?i+1:scene.id).padStart(2,'0'),x+4,14);
+ }
+ c.fillStyle='#e9acc8';
+ c.fillRect(time/config.duration*width-1,0,2,88);
+}
 function pause(){audio.pause();playing=false;$('play').textContent='播放'}
 async function play(){if(playing){pause();return}if(audioMissing){clockOrigin=performance.now()-time*1000;playing=true;$('play').textContent='暂停';requestAnimationFrame(tick);return}audio.currentTime=time;try{await audio.play();playing=true;$('play').textContent='暂停';requestAnimationFrame(tick)}catch(e){$('status').textContent=e.message}}
 function tick(){if(!playing)return;const t=audioMissing?Math.max(0,(performance.now()-clockOrigin)/1000):audio.currentTime;if(t>=config.duration){pause();window.renderAt(config.duration);return}window.renderAt(t);requestAnimationFrame(tick)}
@@ -134,7 +191,12 @@ $('fxReview').onchange=e=>{if(!e.target.value)return;$('fxEnabled').checked=true
 $('play').onclick=play;$('prev').onclick=()=>seek(time-1/60);$('next').onclick=()=>seek(time+1/60);$('seek').oninput=e=>seek(+e.target.value);
 $('wave').onclick=e=>seek((e.offsetX/($('wave').clientWidth))*config.duration);
 audio.onended=()=>{pause();window.renderAt(config.duration)};
-for(const s of cues.scenes){const b=document.createElement('button');b.textContent=`${String(s.segment||s.id).padStart(2,'0')} ${s.label}`;b.onclick=()=>seek(s.start+.1);$('chapters').append(b)}
+for(const [index,s] of (v40?data.v40Stages:cues.scenes).entries()){
+ const b=document.createElement('button');
+ b.textContent=`${String(v40?index+1:s.segment||s.id).padStart(2,'0')} ${v40?s.title:s.label}`;
+ b.onclick=()=>seek(s.start+.1);
+ $('chapters').append(b);
+}
 $('quality').onchange=e=>{film.width=+e.target.value;film.height=film.width*9/16;window.renderAt(time)};
 $('still').onclick=()=>{const a=document.createElement('a');a.href=film.toDataURL('image/png');a.download=`LAST-SIGNAL-${time.toFixed(3)}.png`;a.click()};
 document.onkeydown=e=>{if(/INPUT|SELECT|BUTTON/.test(e.target.tagName))return;if(e.code==='Space'){e.preventDefault();play()}if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(time+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?1:1/60))}};

@@ -31,7 +31,7 @@ function ring(inner, outer, color, opacity) {
   }));
 }
 
-function corridor(detail) {
+export function corridor(detail) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0b191c');
   scene.fog = new THREE.FogExp2('#0b191c', .035);
@@ -95,7 +95,7 @@ function corridor(detail) {
   return { scene, focal };
 }
 
-function starExit() {
+export function starExit() {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#361829');
   scene.fog = new THREE.FogExp2('#572533', .013);
@@ -154,7 +154,7 @@ function starExit() {
   return { scene, globe, disc, halo, rubble };
 }
 
-export function drawV17SpaceFactory(additionalRooms = {}, { detail = false, preferHighPerformance = false } = {}) {
+export function drawV17SpaceFactory(additionalRooms = {}, { detail = false, preferHighPerformance = false, dressScene } = {}) {
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, preserveDrawingBuffer: true,
     powerPreference: preferHighPerformance ? 'high-performance' : 'default' });
@@ -214,6 +214,7 @@ export function drawV17SpaceFactory(additionalRooms = {}, { detail = false, pref
         piece.rotation.set(a, t * .2 + i, a * .7);
       });
     }
+    dressScene?.(scene,{which,t,sceneCue,music});
     renderer.render(scene, camera);
     draw.characterLight = scene.userData.characterLight;
     if (scene.userData.star) {

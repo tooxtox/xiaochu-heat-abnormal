@@ -1,3 +1,5 @@
+import { showsCharacter } from './v44_character.mjs';
+
 const W=1920,H=1080;
 const cuts = new Map([
   [4049,'paper-city'], [4051,'red-city'], [4053,'eye-ink'],
@@ -52,7 +54,7 @@ export function lineArtEntry(shot, data) {
   return shot.start+offset/60;
 }
 
-export function montageAt(data, shot, time) {
+function originalMontageAt(data, shot, time) {
   const entry=data.v33 ? lineArtEntry(shot,data) : null;
   if(entry!==null){
     return time+1e-8>=entry&&time+1e-8<shot.end
@@ -68,10 +70,19 @@ export function montageAt(data, shot, time) {
   return data.v30 ? cuts.get(shot?.id) : undefined;
 }
 
+export function montageAt(data, shot, time) {
+  const style=originalMontageAt(data,shot,time);
+  if(showsCharacter(data,time)||!style||style==='red-city')return style;
+  // The terminal montage now cuts to the buildings the observer was watching.
+  if(style==='eye-ink'||style==='paper-city')return 'ash-city';
+  if(style.startsWith('eye-'))return 'red-city';
+  return undefined;
+}
+
 export const hasMontageAccent = (data, shot) => data.v31&&accents.has(shot?.id);
 export const isPaperMontage = style => style==='paper-city'||style==='eye-ink';
 
-function cityInk(c,t,resources,scene,shot,music,paper,wrap) {
+function cityInk(c,t,resources,scene,shot,music,style,wrap) {
   if(!resources.makeCanvas||!resources.frontSpace)return false;
   let state=buffers.get(resources);
   if(!state){
@@ -85,7 +96,8 @@ function cityInk(c,t,resources,scene,shot,music,paper,wrap) {
   if(!resources.frontSpace(ctx,'city',t,shot,music,scene,wrap))return false;
   const frame=ctx.getImageData(0,0,w,h), rgba=frame.data;
   const mark=wrap?(state.mark??=new Float32Array(luma.length)):null;
-  const ink=paper?[37,52,69]:[255,39,72];
+  const paper=style==='paper-city',ash=style==='ash-city';
+  const ink=paper?[37,52,69]:ash?[142,151,150]:[255,39,72];
   for(let i=0,j=0;i<luma.length;i++,j+=4){
     if(mark)mark[i]=Math.min(1,Math.max(0,(rgba[j+1]-Math.max(rgba[j],rgba[j+2])-50)/122));
     luma[i]=rgba[j]*.36+rgba[j+1]*.49+rgba[j+2]*.15;
@@ -100,6 +112,9 @@ function cityInk(c,t,resources,scene,shot,music,paper,wrap) {
     if(paper){
       const white=246-24*(1-luma[i]/255);
       rgba[j]=white-edge*204; rgba[j+1]=white-2-edge*205; rgba[j+2]=white-7-edge*202;
+    }else if(ash){
+      const tone=18+luma[i]*.62+edge*53;
+      rgba[j]=tone*.90; rgba[j+1]=tone; rgba[j+2]=tone*1.04;
     }else{
       rgba[j]=11+luma[i]*.05+edge*222; rgba[j+1]=6+edge*36; rgba[j+2]=13+edge*47;
     }
@@ -182,10 +197,10 @@ export function lineArtFlashAge(data, shot, time) {
   return age+1e-8<flashSeconds ? age : null;
 }
 
-export function drawLineArtFlash(c,shot,age,style,width,height,star){
+export function drawLineArtFlash(c,shot,age,style,width,height,star,gain=1){
   const red=style==='red-city', eye=style.startsWith('eye-');
   const [x,y] = star ?? (eye ? [shot.id%2===0?720:1140,500] : [960,490]);
-  const phase=age/flashSeconds, strength=(1-phase)**2;
+  const phase=age/flashSeconds, strength=gain*(1-phase)**2;
   const radius=590+860*phase;
   const color=red?'255,26,52':'255,255,255';
   c.save();
@@ -219,9 +234,9 @@ export function drawLineArtFlash(c,shot,age,style,width,height,star){
 
 export function drawFinaleMontage(c,t,resources,scene,shot,music,style,entry=shot.start,wrapCity=false,stepped=false,refined=false){
   const age=Math.max(0,t-entry);
-  if(style==='red-city'||style==='paper-city'){
+  if(style.endsWith('-city')){
     const wrap=wrapCity?{age,duration:shot.end-entry,stepped,refined}:null;
-    return cityInk(c,t,resources,scene,shot,music,style==='paper-city',wrap);
+    return cityInk(c,t,resources,scene,shot,music,style,wrap);
   }
   return style.startsWith('eye-')?eyes(c,resources,shot,age,style):
     portrait(c,t,resources,scene,shot,music,age,style);

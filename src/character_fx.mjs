@@ -1,4 +1,5 @@
 // Precomputed grades preserve fast, deterministic cutout animation.
+import { ensurePoseStyle } from './v44_sketch.mjs';
 const fract=x=>x-Math.floor(x);
 export function characterFxAt(data,t){
  const cue=data.cues.characterFx?.find(c=>t>=c.start&&t<c.end);if(!cue)return {mode:'none',amount:0};
@@ -21,10 +22,20 @@ function styleFor(fx){
   default:return {style:null,mix:0};
  }
 }
-function gradeSet(resources,style){
+function gradeSet(resources,style,pose=null){
  if(!style||!resources.gradeMap?.[style])return resources;
- resources.gradeSets??=new Map();if(resources.gradeSets.has(style))return resources.gradeSets.get(style);
- const set=Object.create(resources);for(const [key,fxkey] of Object.entries(resources.gradeMap[style]))if(resources[fxkey])set[key]=resources[fxkey];resources.gradeSets.set(style,set);return set;
+ resources.gradeSets??=new Map();
+ let set=resources.gradeSets.get(style);
+ if(!set){
+  set=Object.create(resources);
+  for(const [key,fxkey] of Object.entries(resources.gradeMap[style]))if(resources[fxkey])set[key]=resources[fxkey];
+  resources.gradeSets.set(style,set);
+ }
+ if(pose&&!Object.prototype.hasOwnProperty.call(set,pose)&&resources[pose]){
+  const derived=ensurePoseStyle(resources,pose,style);
+  if(derived)set[pose]=derived;
+ }
+ return set;
 }
 export function drawGradedImage(c,resources,key,args){
  const original=resources[key];if(!original)return;const {style,mix}=styleFor(resources.fx),graded=gradeSet(resources,style)[key];
@@ -47,7 +58,7 @@ function bodyCanvas(resources,pose,t,wind,targetH,drawRaw,key,style=null,mix=0){
  const im=resources[pose]||resources.full;if(!im)return null;const rig=resources.rigData?.[pose],w=rig?.width||im.width,h=rig?.height||im.height,pad=32,raster=Math.min(1,targetH/h);
  const canvas=canvasFor(resources,`${pose}:${key}`,Math.ceil((w+pad*2)*raster),Math.ceil((h+pad*2)*raster));if(!canvas)return null;const ctx=canvas.getContext('2d');reset(ctx,canvas.width,canvas.height);ctx.scale(raster,raster);
  if(mix<.999)drawRaw(ctx,resources,t,w/2+pad,h+pad,h,pose,wind,1);
- if(style&&mix>.001){ctx.globalAlpha=mix;drawRaw(ctx,gradeSet(resources,style),t,w/2+pad,h+pad,h,pose,wind,1)}
+ if(style&&mix>.001){ctx.globalAlpha=mix;drawRaw(ctx,gradeSet(resources,style,pose),t,w/2+pad,h+pad,h,pose,wind,1)}
  return {canvas,w,h,pad,raster};
 }
 // 染色只需要角色的形状，半分辨率足够：整帧尺寸的拷贝是全片最贵的像素搬运之一。
@@ -69,7 +80,7 @@ export function drawCharacterFx(c,resources,t,x,y,h,pose,wind,opacity,drawRaw){
  const fx=resources.fx||{mode:'none',amount:0},a=fx.amount||0;
  if(a<.001){drawRaw(c,resources,t,x,y,h,pose,wind,opacity);return}
  const {style,mix}=styleFor(fx),source=bodyCanvas(resources,pose,t,wind,h,drawRaw,'current',style,mix);
- if(!source){drawRaw(c,gradeSet(resources,style),t,x,y,h,pose,wind,opacity);return}
+ if(!source){drawRaw(c,gradeSet(resources,style,pose),t,x,y,h,pose,wind,opacity);return}
  const k=h/source.h,dx=x-(source.w/2+source.pad)*k,dy=y-(source.h+source.pad)*k,dw=source.canvas.width*k/source.raster,dh=source.canvas.height*k/source.raster;
  c.save();c.globalAlpha*=opacity;
  if(fx.mode==='thermal'||fx.mode==='ghost'||fx.mode==='blueprint'){

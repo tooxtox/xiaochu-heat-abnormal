@@ -17,6 +17,7 @@ import { lyricShakeAt } from './v22_rhythm.mjs';
 import { IMPACT_BEAT, DIVE_END } from './v25_impact.mjs';
 import { finaleShotAnchorAt, finaleShotPlanAt, drawV23FinaleLyric } from './v23_lyric_style.mjs';
 import { isPaperMontage, montageAt } from './v30_montage.mjs';
+import { isRushPaper } from './v44_rush.mjs';
 
 const W = 1920, H = 1080;
 const HEAT_FROM = 12844 / 60, HEAT_TO = 12874 / 60;
@@ -209,7 +210,7 @@ export async function createJizuraLayer(data){
         const family=d.plan.replace(/Alt$/,'');
         const base=family==='light'?'red':family;
         // V23 lets the picture pick the colour world, so the style changes with the cut.
-        const paper=data.v30&&isPaperMontage(montageAt(data,editorialShotAt(data,t),t));
+        const paper=(data.v30&&isPaperMontage(montageAt(data,editorialShotAt(data,t),t)))||(data.v44&&isRushPaper(data,t));
         const plan=probe?.[line.id]||(paper?'light':data.v23?finaleShotPlanAt(data,t,base):base);
         return {line,d,plan,plane:'front',finale:true};
       }
@@ -219,7 +220,7 @@ export async function createJizuraLayer(data){
       const city=shot&&[5,6,9].includes(shot.scene);
       const opposite=reactorInk.replace(/Alt$/,'');
       const cityInk=city&&shot.mode!=='eye'&&direction.plans[opposite]?opposite:reactorInk;
-      const paper=data.v31&&isPaperMontage(montageAt(data,shot,t));
+      const paper=(data.v31&&isPaperMontage(montageAt(data,shot,t)))||(data.v44&&isRushPaper(data,t));
       const plan=probe?.[line.id]||(paper?'light':cityInk);
       if(data.v37){
         if(line.id==='L004')return {line,d,plan:'data',plane:'front'};
@@ -282,7 +283,9 @@ export async function createJizuraLayer(data){
   }
   // 字幕固定在屏幕空间，不跟随歌词镜头推拉：跟着推拉时它会被推到底部 HUD 上，
   // 放大时还会被推出画面。阅读层的稳定性优先于「和歌词一起动」。
-  function subtitle(c,t,width,height){
+  function subtitle(c,t,dataOrWidth,widthOrHeight,maybeHeight){
+    const width=typeof dataOrWidth==='number'?dataOrWidth:widthOrHeight;
+    const height=typeof dataOrWidth==='number'?widthOrHeight:maybeHeight;
     const state=stateAt(t);
     if(!state) return;
     state.t=t;

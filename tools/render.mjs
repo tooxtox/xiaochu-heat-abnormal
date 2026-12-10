@@ -13,7 +13,8 @@ import { verifyJoins } from './check_joins.mjs';
 
 const defaults = { root: projectRoot, width: 1920, height: 1080, fps: 60, start: 0, engine: 'native', preset: 'fast', crf: 18, 'chunk-duration': 60, jobs: 1, 'encoder-threads': 4 };
 const options = { ...defaults };
-const booleanOptions = new Set(['silent', 'self-test', 'help', 'jizura', 'v16', 'v17', 'v18', 'v19', 'v20', 'v22', 'v23', 'v24', 'v25', 'v26', 'v27', 'v28', 'v29', 'v30', 'v31', 'v32', 'v33', 'v34', 'v35', 'v36', 'v37', 'v38', 'gpu', 'cpu-2d', 'nvenc']);
+const editionFlags = editions.map(n => `v${n}`);
+const booleanOptions = new Set(['silent', 'self-test', 'help', 'jizura', ...editionFlags, 'gpu', 'cpu-2d', 'nvenc']);
 const allowedOptions = new Set([...Object.keys(defaults), ...booleanOptions, 'duration', 'output', 'audio', 'browser', 'angle', 'modules', 'renderer', 'lyrics', 'lyric-direction']);
 for (let i = 2; i < process.argv.length; i++) {
   const name = process.argv[i].replace(/^--/, '');
@@ -26,7 +27,7 @@ for (let i = 2; i < process.argv.length; i++) {
   }
 }
 if (options.help) {
-  console.log('node tools/render.mjs [--output export/movie.mp4] [--start 0] [--duration 20] [--fps 60] [--width 1920] [--height 1080] [--jobs 1-8] [--encoder-threads 1-16] [--audio assets/audio/song.m4a] [--lyrics PATH] [--lyric-direction PATH] [--silent] [--engine native|browser] [--jizura] [--v16|--v17|--v18|--v19|--v20|--v22|--v23|--v24|--v25|--v26|--v27|--v28|--v29|--v30|--v31|--v32|--v33|--v34|--v35|--v36|--v37|--v38] [--gpu] [--angle vulkan|d3d11|gl] [--cpu-2d] [--nvenc] [--browser PATH] [--preset fast] [--crf 18] [--chunk-duration 60] [--self-test]');
+  console.log(`node tools/render.mjs [--output export/movie.mp4] [--start 0] [--duration 20] [--fps 60] [--width 1920] [--height 1080] [--jobs 1-8] [--encoder-threads 1-16] [--audio assets/audio/song.m4a] [--lyrics PATH] [--lyric-direction PATH] [--silent] [--engine native|browser] [--jizura] [${editionFlags.map(flag=>'--'+flag).join('|')}] [--gpu] [--angle vulkan|d3d11|gl] [--cpu-2d] [--nvenc] [--browser PATH] [--preset fast] [--crf 18] [--chunk-duration 60] [--self-test]`);
   process.exit(0);
 }
 for (const name of ['width', 'height', 'fps', 'start', 'crf']) options[name] = Number(options[name]);
@@ -61,6 +62,10 @@ function command(executable, args) {
   return result.stdout;
 }
 function probe(file) { return JSON.parse(command('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file])); }
+const nvencTimescales = options.nvenc ? [
+  ...(/^\s*-movie_timescale\s/m.test(command('ffmpeg',['-hide_banner','-h','muxer=mp4'])) ? ['-movie_timescale','60000'] : []),
+  '-video_track_timescale','15360',
+] : [];
 async function readJSON(file, fallback) {
   try { return JSON.parse(await readFile(path.resolve(options.root, file), 'utf8')); }
   catch (error) { if (error.code === 'ENOENT' && fallback !== undefined) return fallback; throw error; }
@@ -131,7 +136,7 @@ if (options['chunk-duration'] > 0 && count > Math.max(1, Math.floor(options['chu
       const offset=index*chunkFrames;
       const frames = Math.min(chunkFrames, count - offset), name = `part-${String(index).padStart(4, '0')}.mp4`, part = path.join(temp, name);
       const args = [fileURLToPath(import.meta.url), '--root', options.root, '--start', String(+(options.start + offset / options.fps).toFixed(9)), '--duration', String((frames - 1e-6) / options.fps), '--chunk-duration', '0', '--silent', '--output', part];
-      for (const flag of ['jizura', 'v16', 'v17', 'v18', 'v19', 'v20', 'v22', 'v23', 'v24', 'v25', 'v26', 'v27', 'v28', 'v29', 'v30', 'v31', 'v32', 'v33', 'v34', 'v35', 'v36', 'v37', 'v38', 'gpu', 'cpu-2d', 'nvenc']) if (options[flag]) args.push(`--${flag}`);
+      for (const flag of ['jizura', ...editionFlags, 'gpu', 'cpu-2d', 'nvenc']) if (options[flag]) args.push(`--${flag}`);
       for (const key of ['width', 'height', 'fps', 'engine', 'preset', 'crf', 'encoder-threads', 'modules', 'renderer', 'browser', 'angle', 'lyrics', 'lyric-direction']) if (options[key] !== undefined) args.push(`--${key}`, String(options[key]));
       console.log(`Rendering chunk ${index + 1}/${chunkCount}, frames ${offset}…${offset + frames - 1}.`);
       // Several browsers start at once; a cold Chrome can miss the navigation deadline
@@ -165,7 +170,7 @@ if (options['chunk-duration'] > 0 && count > Math.max(1, Math.floor(options['chu
     if (withAudio) args.push('-ss', String(options.start), '-i', audioPath);
     args.push('-map', '0:v:0', '-c:v', 'copy');
     if (withAudio) args.push('-map', '1:a:0', '-c:a', options.start === 0 ? 'copy' : 'aac', ...(options.start === 0 ? [] : ['-b:a', '320k']));
-    if (options.nvenc) args.push('-movie_timescale', '60000', '-video_track_timescale', '15360');
+    args.push(...nvencTimescales);
     args.push('-t', String(encodedDuration), '-movflags', '+faststart', output);
     command('ffmpeg', args);
     const metadata = probe(output), video = metadata.streams.find(stream => stream.codec_type === 'video'), audio = metadata.streams.find(stream => stream.codec_type === 'audio');
@@ -310,7 +315,7 @@ try {
   args.push('-map', '0:v:0');
   if (withAudio) args.push('-map', '1:a:0', '-c:a', 'aac', '-b:a', '320k');
   const codec = options.nvenc
-    ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(options.crf), '-b:v', '0', '-profile:v', 'high', '-bf', '2', '-g', '120', '-spatial_aq', '1', '-movie_timescale', '60000', '-video_track_timescale', '15360']
+    ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(options.crf), '-b:v', '0', '-profile:v', 'high', '-bf', '2', '-g', '120', '-spatial_aq', '1', ...nvencTimescales]
     : ['-c:v', 'libx264', '-preset', options.preset, '-crf', String(options.crf)];
   args.push(...codec, '-pix_fmt', 'yuv420p', '-frames:v', String(count), '-t', String(encodedDuration), '-movflags', '+faststart', output);
   // Windows console Ctrl-C from another preview session must not stop this encoder.

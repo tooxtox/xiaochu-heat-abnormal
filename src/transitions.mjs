@@ -1,5 +1,7 @@
 // Pure-time editorial camera and image-to-image transitions. No frame history.
 import {hasMontageAccent} from './v30_montage.mjs';
+import {showsCharacter} from './v44_character.mjs';
+import {v44RushAt,v44RushCamera} from './v44_rush.mjs';
 const TAU=Math.PI*2;
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
@@ -58,23 +60,24 @@ export function cameraAt(data,t,reading=false){
  const span=quiet?.026:shot.mode==='eye'?.10:shot.mode==='abstract'?.095:shot.mode==='hand'?.08:.085;
  const impact=critical&&!(!reading&&shot.musicPacing==='held')?onsetImpact(data,t):0;
  const frame=reading?null:(FRAME[scene]||null);
+ const rush=reading?null:v44RushAt(data,t);
  let zoom=(1.035+span*travel+impact*.0025)*(frame?.zoom??1);
  if(rhythm){
   const age=t-shot.start,level=rhythm.level??.6,kick=Math.exp(-age*19),sweep=direction*(1-Math.exp(-p*5));
   zoom+=level*(.045+.085*kick+.035*smooth(p));
   const mx=(zoom-1)*960,my=(zoom-1)*540;
-  return {enabled:true,shotId:shot.id,scene,mode:shot.mode,progress:p,zoom,
+  return v44RushCamera({enabled:true,shotId:shot.id,scene,mode:shot.mode,progress:p,zoom,
    panX:mx*(.24+sweep*.18),panY:direction*Math.min(my*.32,14*level)*(1-smooth(p)),
    roll:direction*level*(.006+.013*kick)*(1-.65*smooth(p))+(frame?.roll??0),
    anchorX:shot.mode==='portrait'?.66:shot.mode==='eye'?.53:.5,anchorY:shot.mode==='portrait'?.44:.5,
-   impact:Math.max(impact,kick),rhythm};
+   impact:Math.max(impact,kick),rhythm},rush);
  }
  const marginX=(zoom-1)*960,marginY=(zoom-1)*540;
  // Positive pan preserves x≈100 titles while the image pushes into the subject.
  const panX=marginX*.57+Math.sin(p*Math.PI)*direction*Math.min(7,marginX*.11);
  const panY=Math.sin(p*Math.PI*1.1+shot.id*.7)*(quiet?2:6)+impact*direction*1.3;
  const roll=Math.sin(p*Math.PI)*direction*(quiet?.0005:critical?.0032:.0018)+impact*direction*.0008+(frame?.roll??0);
- return {enabled:true,shotId:shot.id,scene,mode:shot.mode,progress:p,zoom,panX,panY:clamp(panY,-marginY*.45,marginY*.45),roll,anchorX:.5,anchorY:shot.mode==='portrait'?.43:shot.mode==='hand'?.55:.5,impact};
+ return v44RushCamera({enabled:true,shotId:shot.id,scene,mode:shot.mode,progress:p,zoom,panX,panY:clamp(panY,-marginY*.45,marginY*.45),roll,anchorX:.5,anchorY:shot.mode==='portrait'?.43:shot.mode==='hand'?.55:.5,impact},rush);
 }
 
 // 前后场景的视觉反差：色板明度差 + 场景族差异 + 英雄主题加权。
@@ -95,6 +98,8 @@ export function transitionAt(data,t){
   const shots=shotsOf(data);if(shots.length<2)return null;
   const to=editorialShotAt(data,t);if(!to||to.start<=0)return null;
   const from=editorialShotAt(data,to.start-1/60);if(!from)return null;
+  const outgoingTime=Math.max(from.start,to.start-1/60);
+  if(data.v44&&(v44RushAt(data,t)||(!showsCharacter(data,t)&&showsCharacter(data,outgoingTime))))return null;
   if(hasMontageAccent(data,to))return null;
   if(data.v29&&to.mode==='cold')return null;
   if(to.mode==='cold'&&from.mode==='cold')return null;
@@ -110,7 +115,7 @@ export function transitionAt(data,t){
     const tint=type==='climax-burst'?'#ED8B50':type==='glass-crack'?'#E9ACC8':scene===9?'#D93B4A':'#9DE4C2';
     return {type,localSignal,start:to.start,cut:to.start,end:to.start+duration,duration,progress,eased:smooth(progress),
       fromShot:from.id,toShot:to.id,scene,direction:to.id%2?1:-1,tint,contrast,
-      outgoingTime:Math.max(from.start,to.start-1/60),
+      outgoingTime,
       centerX:to.mode==='portrait'?.65:to.mode==='hand'?.56:.5,centerY:to.mode==='eye'?.47:.48};
   };
   const sceneChanged=scene!==previousScene;
@@ -448,7 +453,11 @@ export function renderMotionFrame(c,t,resources,data,width=1920,height=1080,rend
  const current=canvasFor(resources,'current-raw',width,height),currentContext=current.getContext('2d');reset(currentContext,width,height);renderBaseFrame(currentContext,t,resources,data,width,height);
  const currentStar=resources.lineFlashStar;
  const currentFx=resources.fx,currentGlitch=resources.glitch,currentOverride=resources.fxOverride,camera=cameraAt(data,t),tr=transitionAt(data,t);
- if(!tr){drawCamera(c,current,camera,width,height);drawRush(c,t,data,width,height);return}
+ if(!tr){
+  drawCamera(c,current,camera,width,height);
+  drawRush(c,t,data,width,height);
+  return;
+ }
  const incoming=canvasFor(resources,'incoming-camera',width,height),incomingContext=incoming.getContext('2d');reset(incomingContext,width,height);drawCamera(incomingContext,current,camera,width,height);
  const previous=canvasFor(resources,'previous-raw',width,height),previousContext=previous.getContext('2d');reset(previousContext,width,height);renderBaseFrame(previousContext,tr.outgoingTime,resources,data,width,height);
  resources.lineFlashStar=currentStar;
