@@ -147,7 +147,7 @@ export function createDofPass(depthTexture, width, height) {
   return pass;
 }
 
-export function updateDofPass(pass, { which, scene, camera, shot, cityInk, enabled = true }) {
+export function updateDofPass(pass, { which, scene, camera, shot, cityInk, plazaFocus = false, enabled = true }) {
   if (!pass) return;
   if (!enabled || cityInk) {
     pass.enabled = false;
@@ -220,6 +220,14 @@ export function updateDofPass(pass, { which, scene, camera, shot, cityInk, enabl
     maxBlur = 0.0072;
     nearStrength = 0.14;
     bokehGain = 0.48;
+  }
+
+  // The plaza landing pad is 35–55 units from the five impact cameras.
+  // Keep the foreground structures legible while softening the distant skyline.
+  if (plazaFocus) {
+    focusFarStart = 42;
+    focusFarEnd = 96;
+    maxBlur = 0.0045;
   }
 
   pass.enabled = true;

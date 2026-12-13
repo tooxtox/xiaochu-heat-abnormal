@@ -10,6 +10,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { corridor, starExit } from './v17_space.mjs';
 import { upgradeScene } from './v43_upgrade_3d.mjs';
 import { createDofPass, updateDofPass } from './v44_dof.mjs';
+import { lightingFor, releaseShadows } from './v46_lighting.mjs';
 import { createInkPass } from './v45_ink.mjs';
 import { previewVersion } from './edition.mjs';
 
@@ -33,7 +34,8 @@ export function drawV43SpaceFactory(rooms = {}, { dressScene = null, shots = [],
   const params = new URLSearchParams(location.search);
   const debug = {
     post: params.get('post') !== '0',
-    ink: previewVersion(params) === '45' && params.get('ink') !== '0',
+    lighting: previewVersion(params) === '46' && params.get('lighting') !== '0',
+    ink: Number(previewVersion(params)) >= 45 && params.get('ink') !== '0',
     upgrade: params.get('upgrade') !== '0',
     bevel: params.get('bevel') !== '0',
     env: params.get('env') !== '0',
@@ -175,6 +177,7 @@ export function drawV43SpaceFactory(rooms = {}, { dressScene = null, shots = [],
   }
 
   const cache = new Map();
+  let lastLitScene = null;
 
   function draw(c, which, t, shot, music, sceneCue = null, cityInk = null) {
     draw.subject = null;
@@ -200,19 +203,23 @@ export function drawV43SpaceFactory(rooms = {}, { dressScene = null, shots = [],
     const context = { t, shot, music, camera, sceneCue, cityInk };
     let scene = entry.update(context);
     if (!scene) return false;
+    if (debug.lighting && scene !== lastLitScene) {
+      if (lastLitScene) releaseShadows(lastLitScene);
+      lastLitScene = scene;
+    }
     dressScene?.(scene, { which, t, sceneCue, music });
     if (!entry.upgraded) {
       entry.upgraded = true;
       const dynamic = sampleDynamic(entry.update, context, sceneCue);
       scene = entry.update(context) ?? scene;
       dressScene?.(scene, { which, t, sceneCue, music });
-      if (debug.upgrade) upgradeScene(scene, { renderer, dynamic, bevel: debug.bevel, env: debug.env, shadows: debug.shadows });
+      if (debug.upgrade) upgradeScene(scene, { renderer, dynamic, look: debug.lighting ? lightingFor(which) : null, bevel: debug.bevel, env: debug.env, shadows: debug.shadows });
     }
     if (debug.post) {
       ensureComposer(width, height);
       renderPass.scene = scene;
       gtao.scene = scene;
-      if (dofPass) updateDofPass(dofPass, { which, scene, camera, shot, cityInk, enabled: debug.dof });
+      if (dofPass) updateDofPass(dofPass, { which, scene, camera, shot, cityInk, plazaFocus: debug.lighting && which === 'impact', enabled: debug.dof });
       composer.render();
     } else {
       renderer.setRenderTarget(null);

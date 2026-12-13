@@ -4,7 +4,7 @@ import { previewVersion } from '../src/edition.mjs';
 import { M, Builder } from '../src/v43_kit_3d.mjs';
 
 assert.equal(previewVersion(new URLSearchParams('v=44')), '44');
-assert.equal(previewVersion(new URLSearchParams()), '45');
+assert.equal(previewVersion(new URLSearchParams('v=45')), '45');
 // Only the CPU pixel buffer is needed to exercise the browser texture builder.
 globalThis.document = { createElement: () => ({ getContext: () => ({
   createImageData: (w,h) => ({ data: new Uint8ClampedArray(w*h*4) }),

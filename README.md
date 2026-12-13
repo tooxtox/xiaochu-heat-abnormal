@@ -1,6 +1,10 @@
 ﻿# 熱異常 / LAST SIGNAL
 
-原创角色小初的代码动画 MV，当前工程版本 V45。使用用户指定的音源，保留零点与全长 242.538333 秒。[25時、ナイトコードで。× KAITO / B 站 2DMV](https://www.bilibili.com/video/BV1eGZLBkE5X/)
+原创角色小初的代码动画 MV，当前工程版本 V46。使用用户指定的音源，保留零点与全长 242.538333 秒。[25時、ナイトコードで。× KAITO / B 站 2DMV](https://www.bilibili.com/video/BV1eGZLBkE5X/)
+
+V46 为 35 处布景分别设置环境反射、地面反光、侧逆光色彩和强度。材质按金属度、粗糙度和表面类型选用拉丝、矿物颗粒、喷漆纹理。玻璃、发光屏和专用着色器保留原效果。黑星触地广场的景深针对降落区域调整。切换场景时释放上一场的阴影贴图，回看时重新生成。
+
+[查看 35 处三维布景静帧](docs/V46.webp) · 运行 `npm run preview` 后默认进入 V46。用 `?v=45` 回看上一版，`?surfaces=0` 关闭新纹理，`?lighting=0` 关闭分场配光与广场焦距调整。运行 `node tools/check_v46.mjs` 检查场景与材质。安装 Playwright 和 Chromium 后执行 `node tools/v43_stills.mjs --v 46 --bare --venues --width 640 --height 360` 可检查纯布景，无需音源和歌词。完整导出使用 `node tools/render.mjs --v46`，需备齐下文所述的本地文件。
 
 V45 在原有三维布景的 PBR 光照上增加冷暖分层、金属高光和随距离淡出的细描边。部分圆柱形设备和法兰使用带倒角与环槽的端面，保留原有外径和高度。人物、镜头和时间轴沿用 V44。运行 `npm run preview`，可在 12 秒、96 秒、155.5 秒查看走廊、中庭与机房。用 `?v=44` 对照旧版，或分别用 `?cel=0`、`?ink=0`、`?machining=0` 关闭材质分层、描边、端面细化。运行 `node tools/check_v45.mjs` 检查材质与几何。备齐本地音源和歌词文件后可用 `node tools/render.mjs --v45` 导出。
 

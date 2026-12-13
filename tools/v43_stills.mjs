@@ -17,12 +17,12 @@ const outDir = path.resolve(root, arg('out', 'export'));
 const dir = path.join(outDir, `${prefix}-stills`);
 mkdirSync(dir, { recursive: true });
 
-const browserPath = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
+const browserPath = arg('browser', null) || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 const service = await startServer(root);
 const browser = await chromium.launch({
   headless: true,
   ...(browserPath ? { executablePath: browserPath } : {}),
-  args: ['--enable-gpu', '--enable-accelerated-2d-canvas', '--force-high-performance-gpu', '--use-angle=vulkan', '--ignore-gpu-blocklist'],
+  args: ['--enable-gpu', '--enable-accelerated-2d-canvas', '--force-high-performance-gpu', `--use-angle=${arg('angle', 'vulkan')}`, '--ignore-gpu-blocklist'],
 });
 const report = { version, width, height, frames: [], errors: [], warnings: [] };
 try {
@@ -30,10 +30,11 @@ try {
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => {
     if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) report.errors.push(`console: ${message.text()}`);
+    if (/CONTEXT_LOST_WEBGL/i.test(message.text())) report.errors.push('WebGL context lost');
     if (message.type() === 'warning' && /THREE|WebGL|shader/i.test(message.text())) report.warnings.push(message.text());
   });
   const extra = arg('query', '');
-  await page.goto(`${service.url}/?export=1&width=${width}&height=${height}&v=${version}${extra ? '&' + extra : ''}`, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(`${service.url}/?export=${flag('bare') ? 0 : 1}&width=${width}&height=${height}&v=${version}${extra ? '&' + extra : ''}`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => typeof window.renderAt === 'function' && window.MV_READY === true, null, { timeout: 120000 });
   const info = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2');
@@ -68,6 +69,7 @@ try {
         const canvas = document.createElement('canvas');
         canvas.width = width; canvas.height = height;
         const context = canvas.getContext('2d');
+        context.scale(width / 1920, height / 1080);
         window.__space(context, stage.room, t, shot, { onset: 0.3, energy: 0.5, beat: 0.2 }, stage);
         return { png: canvas.toDataURL('image/png').split(',')[1], stage: stage.title };
       }

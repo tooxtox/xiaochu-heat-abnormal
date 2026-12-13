@@ -124,7 +124,7 @@ function setupShadows(scene, renderer) {
   return key;
 }
 
-function setupEnvironment(scene, renderer, key) {
+function setupEnvironment(scene, renderer, key, look) {
   const background = scene.background instanceof THREE.Color ? scene.background : new THREE.Color('#101418');
   let sky = null, ground = null, hemisphere = null;
   scene.traverse(object => { if (object.isHemisphereLight && !hemisphere) hemisphere = object; });
@@ -132,6 +132,10 @@ function setupEnvironment(scene, renderer, key) {
   const cSky = sky ? sky.clone() : background.clone();
   const cGround = ground ? ground.clone() : background.clone().multiplyScalar(0.35);
   const horizon = background.clone().lerp(cSky, 0.5);
+  if (look) {
+    horizon.lerp(look.bounce, 0.38);
+    cGround.lerp(look.bounce, 0.12);
+  }
   const direction = key
     ? key.position.clone().sub(key.target.position).normalize()
     : new THREE.Vector3(0.45, 1, 0.35).normalize();
@@ -142,24 +146,36 @@ function setupEnvironment(scene, renderer, key) {
     ground: '#' + cGround.getHexString(),
     key: keyColor,
     keyDir: [direction.x, direction.y, direction.z],
-    keyStrength: 4,
+    keyStrength: look ? 4.6 : 4,
+    rim: look?.rim,
+    rimStrength: look ? look.power * 4.2 : 0,
   });
-  scene.environmentIntensity = scene.userData.v43?.envIntensity ?? 0.95;
+  scene.environmentIntensity = (scene.userData.v43?.envIntensity ?? 0.95) * (look?.gain ?? 1);
   if (hemisphere) hemisphere.intensity *= scene.userData.v43?.ambientScale ?? 0.9;
   if (!scene.userData.v43?.noFill) {
     // 背光侧的补光：让暗部结构读得出来，不改变场地原有的主光方向。
     const tint = cGround.clone().lerp(cSky, 0.5);
     const fill = new THREE.DirectionalLight(tint, scene.userData.v43?.fillIntensity ?? 0.5);
     fill.position.set(-direction.x, 0.4, -direction.z).multiplyScalar(40);
+    if (look) {
+      // Offset the kicker from the fill so that curved metal reads against the sky.
+      fill.color.lerp(look.bounce, 0.35);
+      fill.intensity *= 0.76;
+      const rim = new THREE.DirectionalLight(look.rim, look.power);
+      rim.name = 'V46 rim';
+      rim.position.set(-direction.x + direction.z * 0.6, 0.28, -direction.z - direction.x * 0.6);
+      if (Math.hypot(direction.x, direction.z) < 0.05) rim.position.set(-0.6, 0.28, -1);
+      scene.add(rim);
+    }
     scene.add(fill);
   }
 }
 
 /**
  * @param {THREE.Scene} scene
- * @param {{renderer: THREE.WebGLRenderer, dynamic?: Set<string>, bevel?: boolean, shadows?: boolean, env?: boolean}} options
+ * @param {{renderer: THREE.WebGLRenderer, look?: object, dynamic?: Set<string>, bevel?: boolean, shadows?: boolean, env?: boolean}} options
  */
-export function upgradeScene(scene, { renderer, dynamic = new Set(), bevel = true, shadows = true, env = true } = {}) {
+export function upgradeScene(scene, { renderer, look = null, dynamic = new Set(), bevel = true, shadows = true, env = true } = {}) {
   if (scene.userData.v43Upgraded) return scene;
   scene.userData.v43Upgraded = true;
   const override = scene.userData.v43 ?? {};
@@ -192,7 +208,7 @@ export function upgradeScene(scene, { renderer, dynamic = new Set(), bevel = tru
   if (shadows && override.shadows !== false) key = setupShadows(scene, renderer);
   if (env && override.env !== false) {
     if (!key) scene.traverse(object => { if (object.isDirectionalLight && !key) key = object; });
-    setupEnvironment(scene, renderer, key);
+    setupEnvironment(scene, renderer, key, look);
   }
   return scene;
 }

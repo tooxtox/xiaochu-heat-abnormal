@@ -8,7 +8,8 @@ import { previewVersion } from './edition.mjs';
 import { celSurface, machinedCylinder } from './v45_surfaces.mjs';
 
 const query = new URLSearchParams(globalThis.location?.search);
-const v45 = previewVersion(query) === '45';
+const v45 = Number(previewVersion(query)) >= 45;
+const surfaces = previewVersion(query) === '46' && query.get('surfaces') !== '0';
 const cel = v45 && query.get('cel') !== '0';
 const machining = v45 && query.get('machining') !== '0';
 
@@ -64,11 +65,28 @@ function fbm(size, rand, octaves = [4, 8, 16, 32, 64]) {
 }
 
 // 高度场：基础起伏 + 可选的面板接缝 + 划痕。全部可平铺。
-function heightField(size, seed, { panels = 4, scratches = 90 } = {}) {
+function heightField(size, seed, { panels = 4, scratches = 90, finish } = {}) {
   const rand = rng(seed);
   const base = fbm(size, rand);
   const height = new Float32Array(size * size);
   for (let i = 0; i < height.length; i++) height[i] = base[i] * 0.35;
+  if (finish === 'brushed') {
+    // Correlated horizontal filaments, wrapping at the tile boundary.
+    const line = Float32Array.from({ length: size }, () => rand() - 0.5);
+    const grain = tileNoise(size, 64, rand);
+    for (let i = 0; i < height.length; i++) {
+      height[i] = height[i] * 0.3 + line[Math.floor(i / size)] * (0.06 + grain[i] * 0.22);
+    }
+  } else if (finish === 'mineral') {
+    const aggregate = fbm(size, rand, [32, 64, 128, 256]);
+    for (let i = 0; i < height.length; i++) {
+      const pores = Math.max(0, 0.31 - aggregate[i]);
+      height[i] += aggregate[i] * 0.46 - 2.2 * pores;
+    }
+  } else if (finish === 'enamel') {
+    const peel = tileNoise(size, 192, rand);
+    for (let i = 0; i < height.length; i++) height[i] += peel[i] * 0.085;
+  }
   if (panels) {
     const step = size / panels;
     for (let p = 0; p < panels; p++) {
@@ -133,9 +151,16 @@ export function detailSets() {
         normal[o + 2] = (inv * 0.5 + 0.5) * 255;
         normal[o + 3] = 255;
         const groove = height[i] < -0.3 ? 1 : 0;
-        const r = clamp(0.66 + smudge[i] * 0.34 + groove * 0.2, 0.35, 1);
+        const finish = options.finish;
+        const relief = height[i] - 0.35;
+        const r = finish === 'mineral' ? clamp(0.97 - relief * 0.24, 0.84, 1)
+          : finish === 'brushed' ? clamp(0.87 + relief * 0.95 + smudge[i] * 0.22, 0.5, 1)
+          : clamp(0.66 + smudge[i] * 0.34 + groove * 0.2, 0.35, 1);
         rough[o] = 255; rough[o + 1] = r * 255; rough[o + 2] = 255; rough[o + 3] = 255;
-        const a = clamp(0.86 + smudge[i] * 0.14 - groove * 0.16, 0.5, 1);
+        const a = finish === 'mineral' ? clamp(0.91 + relief * 0.44 + (smudge[i] - 0.5) * 0.24, 0.58, 1)
+          : finish === 'brushed' ? clamp(0.98 + relief * 0.20 - groove * 0.13, 0.63, 1)
+          : finish === 'enamel' ? clamp(0.88 + smudge[i] * 0.19 - groove * 0.28, 0.53, 1)
+          : clamp(0.86 + smudge[i] * 0.14 - groove * 0.16, 0.5, 1);
         albedo[o] = albedo[o + 1] = albedo[o + 2] = a * 255;
         albedo[o + 3] = 255;
       }
@@ -150,6 +175,11 @@ export function detailSets() {
     panel: build(1337, { panels: 4, scratches: 110 }),
     fine: build(4242, { panels: 0, scratches: 160 }),
   };
+  if (surfaces) {
+    detailCache.brushed = build(4601, { panels: 0, scratches: 36, finish: 'brushed' });
+    detailCache.mineral = build(4602, { panels: 0, scratches: 0, finish: 'mineral' });
+    detailCache.enamel = build(4603, { panels: 2, scratches: 55, finish: 'enamel' });
+  }
   return detailCache;
 }
 
@@ -253,8 +283,15 @@ export function pbr(options = {}) {
   });
   if (map) material.map = map;
   const sets = detailSets();
-  const set = kind === 'plain' ? null : sets[kind] ?? sets.panel;
-  if (set) applyTriplanar(material, set, texScale, normalScale);
+  let finish = kind;
+  if (surfaces && !transparent && !map && kind !== 'plain') {
+    if (metalness >= 0.58) finish = 'brushed';
+    else if (kind === 'panel') finish = roughness >= 0.78 && metalness < 0.24 ? 'mineral' : 'enamel';
+  }
+  const set = finish === 'plain' ? null : sets[finish] ?? sets.panel;
+  const relief = finish === 'brushed' ? 0.55 : finish === 'mineral' ? 0.76 : 1;
+  if (set) applyTriplanar(material, set, texScale, normalScale * relief);
+  material.userData.finish = finish;
   if (cel && !transparent && kind !== 'plain') celSurface(material);
   material.userData.v43 = true;
   materialCache.set(id, material);
@@ -472,7 +509,10 @@ export function environmentFor(renderer, {
   const generator = new THREE.PMREMGenerator(renderer);
   const texture = generator.fromScene(scene, 0.02).texture;
   generator.dispose();
-  dome.dispose();
+  scene.traverse(object => {
+    object.geometry?.dispose();
+    object.material?.dispose();
+  });
   environmentCache.set(id, texture);
   return texture;
 }
