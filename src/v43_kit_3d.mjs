@@ -4,6 +4,14 @@ import * as THREE from '../node_modules/three/build/three.module.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+import { previewVersion } from './edition.mjs';
+import { celSurface, machinedCylinder } from './v45_surfaces.mjs';
+
+const query = new URLSearchParams(globalThis.location?.search);
+const v45 = previewVersion(query) === '45';
+const cel = v45 && query.get('cel') !== '0';
+const machining = v45 && query.get('machining') !== '0';
+
 export { THREE, RoundedBoxGeometry, mergeGeometries };
 
 export const TAU = Math.PI * 2;
@@ -247,6 +255,7 @@ export function pbr(options = {}) {
   const sets = detailSets();
   const set = kind === 'plain' ? null : sets[kind] ?? sets.panel;
   if (set) applyTriplanar(material, set, texScale, normalScale);
+  if (cel && !transparent && kind !== 'plain') celSurface(material);
   material.userData.v43 = true;
   materialCache.set(id, material);
   return material;
@@ -358,7 +367,12 @@ export class Builder {
   }
 
   cyl(material, x, y, z, radius, height, { rx = 0, ry = 0, rz = 0, segments = 20, radiusTop = null, open = false, color = null } = {}) {
-    const geometry = new THREE.CylinderGeometry(radiusTop ?? radius, radius, height, segments, 1, open);
+    const detail = machining && !open && (radiusTop ?? radius) === radius
+      && radius >= 0.16 && height >= 0.055 && segments >= 12
+      && !material.transparent && !material.emissive?.getHex() && !material.map;
+    const geometry = detail
+      ? machinedCylinder(radius, height, segments)
+      : new THREE.CylinderGeometry(radiusTop ?? radius, radius, height, segments, 1, open);
     _quaternion.setFromEuler(_euler.set(rx, ry, rz));
     _matrix.compose(_position.set(x, y, z), _quaternion, _scale.set(1, 1, 1));
     return this.add(geometry, material, _matrix, color);

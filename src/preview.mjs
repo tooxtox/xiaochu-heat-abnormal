@@ -1,11 +1,11 @@
 import {renderFrame,sceneAt,shotAt,clamp} from './film.mjs';
-import {currentEdition} from './edition.mjs';
+import {previewVersion} from './edition.mjs';
 import {glitchToggle} from './glitch.mjs';
 const $=id=>document.getElementById(id), film=$('film'),ctx=film.getContext('2d'),audio=$('audio');
 const read=path=>fetch(path).then(r=>{if(!r.ok)throw Error(`加载失败 ${path}`);return r.json()});
-const query=new URLSearchParams(location.search),requestedVersion=query.get('v')||(query.has('jizura')?'14':String(currentEdition));
-const version=requestedVersion==='21'?'20':requestedVersion==='39'?String(currentEdition):requestedVersion;
-const v44=version==='44';
+const query=new URLSearchParams(location.search);
+const version=previewVersion(query);
+const v45=version==='45',v44=v45||version==='44';
 const v43=v44||version==='43',v42=v43||version==='42',v41=v42||version==='41',v40=v41||version==='40',v38=v40||version==='38',v37=v38||version==='37',v36=v37||version==='36',v35=v36||version==='35',v34=v35||version==='34',v33=v34||version==='33',v32=v33||version==='32',v31=v32||version==='31',v30=v31||version==='30',v29=v30||version==='29',v28=v29||version==='28',v27=v28||version==='27',v26=v27||version==='26',v25=v26||version==='25',v24=v25||version==='24',v23=v24||version==='23',v22=v23||version==='22',v20=v22||version==='20',v19=v20||version==='19',v18=v19||version==='18',v17=v18||version==='17',v16=v17||version==='16',exporting=query.get('export')==='1';
 const AUDIO_HINT='未找到音源：请把音频放到 assets/audio/song.m4a，或用「替换本地音源」载入。';
 let audioMissing=false;
@@ -107,7 +107,7 @@ if(v17){
   data.v40=true;
   data.v40Stages=stages;
   $('edition').textContent=`XIAOCHU — LAST OBSERVATORY / V${version} 3D`;
-  $('previewFooter').textContent=v44?'按 181.8 BPM 鼓点切镜、叠加白描/差分/特效，远景场景启用三维景深与分场景电影调色（?dof=0 / ?grade=0 对照）。':'沿用 V38 的剪辑、日中歌词与角色素材。每个 3D 场景只占连续的一段，可在时间轴下方逐场定位。';
+  $('previewFooter').textContent=v45?'V45 · 动漫分层光照与机械倒角。切至 V44 对照原布景。':v44?'按 181.8 BPM 鼓点切镜、叠加白描/差分/特效，远景场景启用三维景深与分场景电影调色（?dof=0 / ?grade=0 对照）。':'沿用 V38 的剪辑、日中歌词与角色素材。每个 3D 场景只占连续的一段，可在时间轴下方逐场定位。';
  }
  else resources.frontSpace=space.drawV17SpaceFactory(roomFactories,options);
 }

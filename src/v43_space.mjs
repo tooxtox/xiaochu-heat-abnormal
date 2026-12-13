@@ -10,6 +10,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { corridor, starExit } from './v17_space.mjs';
 import { upgradeScene } from './v43_upgrade_3d.mjs';
 import { createDofPass, updateDofPass } from './v44_dof.mjs';
+import { createInkPass } from './v45_ink.mjs';
+import { previewVersion } from './edition.mjs';
 
 const TAU = Math.PI * 2;
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
@@ -31,6 +33,7 @@ export function drawV43SpaceFactory(rooms = {}, { dressScene = null, shots = [],
   const params = new URLSearchParams(location.search);
   const debug = {
     post: params.get('post') !== '0',
+    ink: previewVersion(params) === '45' && params.get('ink') !== '0',
     upgrade: params.get('upgrade') !== '0',
     bevel: params.get('bevel') !== '0',
     env: params.get('env') !== '0',
@@ -48,7 +51,7 @@ export function drawV43SpaceFactory(rooms = {}, { dressScene = null, shots = [],
   renderer.toneMappingExposure = 1.12;
   const camera = new THREE.PerspectiveCamera(45, 16 / 9, .12, 260);
 
-  let composer = null, renderPass = null, gtao = null, dofPass = null, bloom = null, composerWidth = 0, composerHeight = 0;
+  let inkPass = null, composer = null, renderPass = null, gtao = null, dofPass = null, bloom = null, composerWidth = 0, composerHeight = 0;
 
   function ensureComposer(width, height) {
     if (composer && composerWidth === width && composerHeight === height) return;
@@ -56,6 +59,7 @@ export function drawV43SpaceFactory(rooms = {}, { dressScene = null, shots = [],
       composer.renderTarget1.dispose();
       composer.renderTarget2.dispose();
       gtao?.dispose?.();
+      inkPass?.dispose();
       dofPass?.dispose?.();
     }
     const target = new THREE.WebGLRenderTarget(width, height, { samples: 4, type: THREE.HalfFloatType });
@@ -67,6 +71,10 @@ export function drawV43SpaceFactory(rooms = {}, { dressScene = null, shots = [],
     gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1.5, rings: 2, samples: 12 });
     gtao.blendIntensity = 1;
     composer.addPass(gtao);
+    if (debug.ink) {
+      inkPass = createInkPass(gtao.depthTexture, camera);
+      composer.addPass(inkPass);
+    }
     if (debug.dof) {
       dofPass = createDofPass(gtao.depthTexture, width, height);
       composer.addPass(dofPass);
