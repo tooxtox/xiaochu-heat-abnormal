@@ -1,10 +1,10 @@
 // Segment, subject centre in original camera space, close study distance, sky, key azimuth, haze.
 export const plans = {
   1: [[1.9, 1.6, -4], 4, 'watch', -25, 0.018],
-  2: [[0, 3, -30], 7, 'watch', 13, 0.027],
+  2: [[0, 2.4, -18], 7, 'watch', 13, 0.034],
   relay: [[6.6, 2, -7], 4, 'relay', -18, 0.021],
   3: [[1, 4.35, -17], 8, 'forge', -19, 0.025],
-  4: [[1, 4.8, -16], 9, 'relay', 16, 0.022],
+  4: [[1, 4.8, -16], 9, 'forge', 16, 0.022],
   5: [[-1, 4.6, -13], 9, 'dusk', -14, 0.021],
   6: [[2, 1, -32], 6, 'ash', 23, 0.016],
   7: [[1, 1.3, -16], 7, 'ash', -27, 0.023],
@@ -36,26 +36,44 @@ export const plans = {
   33: [[-2, 3, -29], 8, 'night', -8, 0.015],
   34: [[0, 1.5, -11.5], 8, 'watch', 19, 0.028],
 };
+// Zenith, suspended dust, key light and reflected light, in sRGB.
 const colors = {
-  watch: ['10283c', '7ca3ab', 'c7ebfb', 'ffa15e'],
-  relay: ['252235', '7a7177', 'ffd6aa', '64efde'],
-  forge: ['192a4a', '586778', 'ffe2bb', 'ff7244'],
-  dusk: ['392c52', 'cf887e', 'ffd1ab', 'c993f4'],
-  ash: ['592039', 'f98b67', 'ffcd92', 'ff5328'],
-  night: ['10112e', '52679a', 'a8caff', 'fb9674'],
-  sand: ['684759', 'edd1aa', 'ffe6b5', 'e88356'],
-  garden: ['658ab3', 'fff1c3', 'fff2c9', 'ffbc62'],
-  salt: ['284969', '99d1da', 'd8f7ff', 'ffd795'],
-  server: ['081932', '3d7482', 'a4daff', '45ffe4'],
-  ember: ['401333', 'de5761', 'ffaf77', 'ff3f28'],
-  core: ['270e27', 'a42533', 'ff8645', 'ff5034'],
+  watch: ['08182b', '7997ad', 'ccedff', '74bce7'],
+  relay: ['10182c', '59748d', 'b0cee4', '6997c9'],
+  night: ['040919', '394f6b', '88b4de', '7398de'],
+  salt: ['203246', '9eb4c4', 'dcecf9', '75a5c7'],
+  server: ['050d1a', '3c616f', '9dcde0', '49b9ce'],
+  forge: ['190e19', '963e25', 'ffb472', 'ff380b'],
+  dusk: ['241525', 'a34728', 'ffba79', 'ff500e'],
+  ash: ['130f1a', 'a73c1c', 'ffad60', 'ff390a'],
+  sand: ['2e1c24', 'aa5432', 'ffc987', 'ff5a19'],
+  garden: ['493640', 'ed9853', 'ffdfa5', 'ff8136'],
+  ember: ['190b16', 'af2816', 'ff9147', 'ff2606'],
+  core: ['100916', '7c1b13', 'ff7237', 'ff2508'],
 };
+export const roomId = (which) =>
+  ({ 'relay-gallery': 'relay', corridor: 2, star: 10, impact: 32 })[which] ?? Number(which.split('-')[1]);
 export function design(id) {
-  const [focus, distance, palette, x, density] = plans[id];
+  const [focus, distance, palette, x, fog] = plans[id];
   const [top, haze, key, accent] = colors[palette].map((h) => '#' + h);
-  const from = [x, id === 15 ? 18 : 26, id % 2 ? 9 : 16];
-  const energy = id === 15 ? 4.8 : palette === 'night' ? 2.1 : palette === 'server' ? 1.65 : 3.1;
-  return { focus, distance, top, haze, key, accent, from, density, energy };
+  const hot = ['forge', 'dusk', 'ash', 'sand', 'garden', 'ember', 'core'].includes(palette);
+  const from = [x, hot ? 12 : 19, hot ? -19 : -7];
+  const energy = id === 15 ? 4.5 : palette === 'night' ? 1.7 : hot ? 3.4 : 2.25;
+  const density = fog * (hot ? 0.86 : 1.08);
+  return {
+    id,
+    hot,
+    palette,
+    focus,
+    distance,
+    top,
+    haze: id === 2 ? '#789eb4' : haze,
+    key,
+    accent,
+    from,
+    density,
+    energy,
+  };
 }
 
 export function layout(id, put, mobile) {
@@ -91,6 +109,7 @@ export function layout(id, put, mobile) {
     for (const s of sides) floor(1, n, z, s * 8, -0.055);
   }
   function city(start = -9, n = 5, gap = 13, y = 0) {
+    const burnt = design(id).hot;
     for (const s of sides)
       for (let i = 0; i < n; i++) {
         const z = start - 13 * i - (s > 0 ? 3 : 0);
@@ -100,7 +119,9 @@ export function layout(id, put, mobile) {
           y,
           z,
           [1, 0.76 + 0.26 * ((i + id + s + 3) % 4), 1],
-          (-s * pi) / 2,
+          (-s * pi) / 2 + (burnt ? 0.09 * Math.sin(i * 9 + s) : 0),
+          burnt ? -0.047 * (1 + ((i + 2 + s) % 4)) : 0,
+          burnt ? 0.065 * Math.sin(i * 4 - s) : 0,
         );
         if (i % 2 === 0) put('slab', s * (gap - 5), y, z, 1.45, s * 0.67);
         put('plaza', s * (gap + 0.5), y - 0.03, z, [1.9, 3, 2.17]);
@@ -174,12 +195,14 @@ export function layout(id, put, mobile) {
       for (const s of sides) put('gantry', 0, 0, s * 6, 1.54);
       break;
     case 2:
-      hall(9, 0.87, 12);
-      put('lock', 0, 0, -30, 1.38);
+      // Four six-metre bays. The last complete bay stays beyond opaque fog.
+      hall(20, 0.87, 24);
       for (const s of sides) {
-        for (let i = 0; i < 6; i++)
-          put(i % 3 ? 'breaker' : 'pump', s * 4.5, 0, -i * 5.3, 0.81, (-s * pi) / 2);
-        put('vent', s * 4.73, 0, -30, [0.87, 1.4, 1]);
+        for (let i = 0; i < 20; i++) {
+          const z = 21 - 6 * i;
+          if (i % 4 === 1) put('pump', s * 4.53, 0, z, 0.85, (-s * pi) / 2);
+          if (i % 4 === 3) put('breaker', s * 4.65, 0, z, 1.14, (-s * pi) / 2);
+        }
       }
       break;
     case 'relay':

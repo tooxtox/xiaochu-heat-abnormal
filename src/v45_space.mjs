@@ -5,6 +5,8 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadLibrary } from './v45_asset_loader.mjs';
+import { corridorPhase } from './v45_weather.mjs';
+import { design, roomId } from './v45_sets.mjs';
 import { build } from './v45_scene_builder.mjs';
 import { inkPass } from './v45_npr.mjs';
 import { createDofPass, updateDofPass } from './v44_dof.mjs';
@@ -32,6 +34,9 @@ export async function drawV45SpaceFactory(rooms) {
   renderer.toneMappingExposure = 1.12;
   const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.12, 260);
 
+  // Keep transparent weather out of the depth / normal override used by AO, ink and DOF.
+  const depthCamera = camera.clone();
+  camera.layers.enable(1);
   let ink = null;
   let composer = null,
     renderPass = null,
@@ -51,7 +56,7 @@ export async function drawV45SpaceFactory(rooms) {
     composer = new EffectComposer(renderer, target);
     renderPass = new RenderPass(new THREE.Scene(), camera);
     composer.addPass(renderPass);
-    gtao = new GTAOPass(new THREE.Scene(), camera, width, height);
+    gtao = new GTAOPass(new THREE.Scene(), depthCamera, width, height);
     // SimplexNoise() uses a random permutation by default. Fix the denoise rotation per texel.
     const rotations = gtao.pdNoiseTexture.image.data;
     let seed = 4517;
@@ -99,15 +104,16 @@ export async function drawV45SpaceFactory(rooms) {
   // The original camera callbacks still own lens changes and world-space subject anchors.
   // Never submit their legacy geometry or run upgradeScene against imported meshes.
   function cameraTrack(which) {
-    if (rooms[which]) return rooms[which]();
-    return ({ t, shot, music, camera }) => {
+    if (which !== 'corridor' && rooms[which]) return rooms[which]();
+    return ({ t, shot, camera, sceneCue }) => {
       const p = clamp((t - shot.start) / (shot.end - shot.start), 0, 1),
         sign = shot.id % 2 ? 1 : -1;
       if (which === 'corridor') {
-        const close = shot.mode === 'portrait',
-          x = sign * (close ? 2.66 : 1.55) + Math.sin(t * 0.62) * 0.28;
-        camera.position.set(x, 1.96 + Math.sin(t * 0.49) * 0.24, (close ? 4 : 11) - p * (close ? 3.1 : 8.7));
-        camera.lookAt(-x * 0.35, 2.12 + (music.onset || 0) * 0.06, -34);
+        const a = corridorPhase(t, sceneCue) * Math.PI * 2;
+        camera.position.set(0.46 * Math.sin(a), 1.68 + 0.058 * Math.sin(2 * a), 9);
+        camera.lookAt(-0.22 * Math.sin(a), 2.54, -45);
+        camera.fov = 56;
+        camera.updateProjectionMatrix();
       } else if (which === 'star') {
         const sweep = (p - 0.5) * sign;
         camera.position.set(5.3 + sweep * 7 + Math.sin(t * 0.31) * 2, 2.2 + sweep * 2.5, 12 - p * 7);
@@ -133,7 +139,8 @@ export async function drawV45SpaceFactory(rooms) {
             o.geometry.dispose();
             o.material.aoMap?.dispose();
             o.material.dispose();
-          } else if (o.isMesh) {
+          } else if (o.isMesh || o.isPoints) {
+            if (o.userData.ownMap) o.material.map.dispose();
             o.geometry.dispose();
             o.material.dispose();
           }
@@ -181,9 +188,15 @@ export async function drawV45SpaceFactory(rooms) {
         ink.uniforms.beam.value.set(color).multiplyScalar(strength);
         ink.uniforms.direction.value = dir;
       }
+      bloom.strength = scene.userData.hot ? 0.245 : 0.14;
       renderPass.scene = scene;
       gtao.scene = scene;
-      if (dofPass) updateDofPass(dofPass, { which, scene, camera, shot, cityInk, enabled: debug.dof });
+      depthCamera.copy(camera, false);
+      depthCamera.layers.set(0);
+      // Portrait cuts retain the same infinity focus as the adjoining tracking shots.
+      const lensShot = which === 'corridor' ? { mode: 'world' } : shot;
+      if (dofPass)
+        updateDofPass(dofPass, { which, scene, camera, shot: lensShot, cityInk, enabled: debug.dof });
       if (dofPass?.enabled) dofPass.uniforms.maxBlur.value *= 0.26;
       composer.render();
     } else {
@@ -222,6 +235,7 @@ export async function drawV45SpaceFactory(rooms) {
     c.drawImage(canvas, 0, 0, 1920, 1080);
     return true;
   }
+  draw.gradeFor = (room) => (design(roomId(room)).hot ? 'combustion' : 'frost');
   draw.prepare = prepare;
   return draw;
 }

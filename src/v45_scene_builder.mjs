@@ -1,8 +1,10 @@
 import * as T from 'three';
 import { batch } from './v45_asset_loader.mjs';
 import { light } from './v45_lighting.mjs';
-import { layout, design } from './v45_sets.mjs';
-import { skyDome, createBlackStar } from './v18_city_3d.mjs';
+import { weatherMaterials } from './v45_materials.mjs';
+import { weather, corridorPhase } from './v45_weather.mjs';
+import { layout, design, roomId } from './v45_sets.mjs';
+import { createBlackStar } from './v18_city_3d.mjs';
 import { DIVE_START, IMPACT_BEAT } from './v25_impact.mjs';
 
 const radii = { 10: 10, 14: 6.8, 20: 6.4, 24: 13, 25: 10, 26: 8, 27: 11, 29: 13.7, 31: 17, 32: 12 };
@@ -34,8 +36,7 @@ function water(scene, style, id) {
 }
 
 export function build(which, renderer, library) {
-  const id =
-    { 'relay-gallery': 'relay', corridor: 2, star: 10, impact: 32 }[which] ?? Number(which.split('-')[1]);
+  const id = roomId(which);
   const scene = new T.Scene(),
     placements = new Map(),
     updates = [];
@@ -83,12 +84,14 @@ export function build(which, renderer, library) {
     }
     placements.delete(name);
   }
-  batch(scene, library, placements);
+  const shell = id === 2 ? new T.Group() : scene;
+  batch(shell, library, placements);
+  if (id === 2) scene.add(shell);
+  weatherMaterials(scene, style);
+  scene.userData.hot = style.hot;
   const pulse = light(scene, renderer, style);
-  const sky = skyDome();
-  sky.material.uniforms.horizon.value.set(style.haze);
-  sky.material.uniforms.zenith.value.set(style.top);
-  scene.add(sky);
+  const ambient = scene.environmentIntensity;
+  updates.push(weather(scene, shell, style));
   if (waters.has(id)) updates.push(water(scene, style, id));
   const star = radii[id] ? createBlackStar(scene) : null;
   if (star) {
@@ -134,12 +137,12 @@ export function build(which, renderer, library) {
     studies,
     update({ t, music, camera, sceneCue }, metadata) {
       const hit = music.onset || 0;
-      pulse.intensity = (id === 28 ? 105 : id === 16 ? 3 : 10) * (1 + hit * 0.85);
-      for (const fn of updates) fn(t);
-      sky.position.copy(camera.position);
+      pulse.intensity = (id === 28 ? 83 : id === 2 ? 0 : style.hot ? 11 : 3) * (1 + hit * 0.47);
+      if (id === 2) shell.position.z = corridorPhase(t, sceneCue) * 24;
+      for (const fn of updates) fn(t, camera, sceneCue);
       if (id === 34) {
         const fade = 1 - 0.94 * T.MathUtils.smoothstep(t, 240.94, 241.56);
-        scene.environmentIntensity = 0.68 * fade;
+        scene.environmentIntensity = ambient * fade;
         scene.children.forEach((o) => {
           if (o.isLight && o !== pulse) {
             o.userData.base ??= o.intensity;
@@ -148,7 +151,6 @@ export function build(which, renderer, library) {
         });
         pulse.intensity *= fade;
       }
-      sky.material.uniforms.time.value = t;
       if (star) {
         let r = radii[id];
         star.object.visible = true;

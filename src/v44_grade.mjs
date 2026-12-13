@@ -99,6 +99,16 @@ function buildLut(spec) {
 
 // Scene-matched cinematic looks: cohesive, vibrant where intended, never muddy grey.
 const PRESETS = {
+  frost: {
+    sat: 0.82, contrast: 0.13, lift: 0.012, gamma: 1.055, gain: 0.975,
+    shadow: [-5, 1, 8], highlight: [-4, 2, 6], redBoost: 0.05, cyanBoost: 0.055,
+    bloom: 0.05, bloomTint: '#C5DDFA', vignette: 0.23, grain: 0.028,
+  },
+  combustion: {
+    sat: 0.98, contrast: 0.16, lift: 0.01, gamma: 1.035, gain: 0.975,
+    shadow: [1, -3, 4], highlight: [6, 0, -10], redBoost: 0.055, cyanBoost: 0.03,
+    bloom: 0.078, bloomTint: '#FF8432', vignette: 0.24, grain: 0.032,
+  },
   observatory: {
     sat: 0.96, contrast: 0.16, lift: 0.014, gamma: 1.04, gain: 1.01,
     shadow: [-5, 2, 8], highlight: [4, 7, 5], redBoost: 0.12, cyanBoost: 0.14,
@@ -158,6 +168,10 @@ const PRESETS = {
 };
 
 function selectBasePreset(t, data) {
+  if (globalThis.__space?.gradeFor) {
+    const cue = data.v40Stages?.find(s => t >= s.start && t < s.end);
+    if (cue) return PRESETS[globalThis.__space.gradeFor(cue.room)];
+  }
   const scenes = data.cues?.scenes || [];
   let scene = scenes[0] || { id: 1, segment: 1 };
   const time = t + 1e-8;
