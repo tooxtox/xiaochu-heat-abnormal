@@ -1,0 +1,727 @@
+{
+  "generator": "Blender 4.5.17 LTS / tools/build_models.py",
+  "license": "Original geometry and textures, see LICENSE",
+  "models": {
+    "canopy": {
+      "path": "assets/models/architecture/canopy.glb",
+      "triangles": 824,
+      "materials": [
+        "ink",
+        "steel",
+        "mint",
+        "bronze"
+      ],
+      "rawBytes": 50556,
+      "bytes": 23348,
+      "sha256": "a0e2114a48e6369198dc99f84f4b782dcea7e53f437c00e2d481ce4944de870d"
+    },
+    "dais": {
+      "path": "assets/models/architecture/dais.glb",
+      "triangles": 3208,
+      "materials": [
+        "ink",
+        "enamel",
+        "mint",
+        "bronze",
+        "steel"
+      ],
+      "rawBytes": 146348,
+      "bytes": 64048,
+      "sha256": "a91c6a2f4545b2ae7b453a456409d1bbc0d2cbdf2ceacb71710fa0bf911be1d2"
+    },
+    "deck": {
+      "path": "assets/models/architecture/deck.glb",
+      "triangles": 1372,
+      "materials": [
+        "ink",
+        "enamel",
+        "rubber",
+        "steel",
+        "sand"
+      ],
+      "rawBytes": 88320,
+      "bytes": 35860,
+      "sha256": "585019884097efbf9afd948ae1f27c192121b7d4aaa34992655b6e7b9108ddd0"
+    },
+    "dome": {
+      "path": "assets/models/architecture/dome.glb",
+      "triangles": 12268,
+      "materials": [
+        "porcelain",
+        "glass",
+        "stone",
+        "bronze"
+      ],
+      "rawBytes": 517508,
+      "bytes": 223500,
+      "sha256": "9f84e85b2cd1099424509a33ea6050dd1e6d680d5c7c2890c4047c05506c1dcd"
+    },
+    "gantry": {
+      "path": "assets/models/architecture/gantry.glb",
+      "triangles": 5920,
+      "materials": [
+        "enamel",
+        "ink",
+        "steel",
+        "porcelain",
+        "signal",
+        "mint"
+      ],
+      "rawBytes": 246508,
+      "bytes": 113020,
+      "sha256": "e18b41fb0e4e403d3bf7fb858e0046ad77174cfd5cf7fdff4a5f39b05dd5a8fe"
+    },
+    "lock": {
+      "path": "assets/models/architecture/lock.glb",
+      "triangles": 2416,
+      "materials": [
+        "ink",
+        "porcelain",
+        "enamel",
+        "rubber",
+        "glass",
+        "mint",
+        "sand",
+        "signal",
+        "steel"
+      ],
+      "rawBytes": 113932,
+      "bytes": 60044,
+      "sha256": "c9aacf48fe56c5f392157b7a67240c6474e2a33d5158f61e2961a64f961d0a1f"
+    },
+    "pier": {
+      "path": "assets/models/architecture/pier.glb",
+      "triangles": 296,
+      "materials": [
+        "concrete",
+        "ink",
+        "sand"
+      ],
+      "rawBytes": 21492,
+      "bytes": 12408,
+      "sha256": "27e9d6cb14b84401acda8b5d2f38d0522af7f2b722e319e720ace85b3d46ae46"
+    },
+    "plaza": {
+      "path": "assets/models/architecture/plaza.glb",
+      "triangles": 448,
+      "materials": [
+        "stone",
+        "bronze"
+      ],
+      "rawBytes": 29500,
+      "bytes": 13548,
+      "sha256": "ccec0d9565b1fc937c9cfdae2f74cd9e726e5a92bd7b170082b813d94d84765f"
+    },
+    "rail": {
+      "path": "assets/models/architecture/rail.glb",
+      "triangles": 168,
+      "materials": [
+        "ink",
+        "porcelain",
+        "signal",
+        "enamel"
+      ],
+      "rawBytes": 13340,
+      "bytes": 9752,
+      "sha256": "2e81d264899883ed19cdd20795f30ed12e4e875686b35239595c18e35f8e06d7"
+    },
+    "stair": {
+      "path": "assets/models/architecture/stair.glb",
+      "triangles": 728,
+      "materials": [
+        "steel",
+        "ink",
+        "signal"
+      ],
+      "rawBytes": 47592,
+      "bytes": 22212,
+      "sha256": "1b359d60524476f2900b56fe28117530d5f9a15486c7cc669d60676de5e5fd39"
+    },
+    "truss": {
+      "path": "assets/models/architecture/truss.glb",
+      "triangles": 560,
+      "materials": [
+        "ink",
+        "signal",
+        "steel"
+      ],
+      "rawBytes": 37332,
+      "bytes": 18872,
+      "sha256": "2d4840e2309c874da80b0e4e31677481cf74d8a6685742ea79042ed196ad6b6d"
+    },
+    "vent": {
+      "path": "assets/models/architecture/vent.glb",
+      "triangles": 608,
+      "materials": [
+        "ink",
+        "porcelain",
+        "enamel",
+        "signal",
+        "bronze"
+      ],
+      "rawBytes": 42248,
+      "bytes": 22644,
+      "sha256": "468583b8de7f21884f313748eebbcc3d52fc409316e155fd7a1e066d7d99fe58"
+    },
+    "window": {
+      "path": "assets/models/architecture/window.glb",
+      "triangles": 336,
+      "materials": [
+        "ink",
+        "porcelain",
+        "enamel",
+        "glass",
+        "steel"
+      ],
+      "rawBytes": 24740,
+      "bytes": 14856,
+      "sha256": "e31c4dbbe13cc925360bbc7b4ab83e9166dd3d26ae585586aad962d766c17780"
+    },
+    "wing": {
+      "path": "assets/models/architecture/wing.glb",
+      "triangles": 3880,
+      "materials": [
+        "porcelain",
+        "steel",
+        "bronze",
+        "ink"
+      ],
+      "rawBytes": 157524,
+      "bytes": 68028,
+      "sha256": "b69781d7f5450f6dbf0fa15baf1fdc019a08d6b07355692479348a42144b6b39"
+    },
+    "catenary": {
+      "path": "assets/models/city/catenary.glb",
+      "triangles": 1220,
+      "materials": [
+        "ink",
+        "sand",
+        "steel",
+        "amber",
+        "rubber"
+      ],
+      "rawBytes": 57548,
+      "bytes": 30728,
+      "sha256": "bfa0097b7945e03666b77cd1994fc5d7d148f6c4aab56e137f30628c2a4fe8dc"
+    },
+    "ferry": {
+      "path": "assets/models/city/ferry.glb",
+      "triangles": 864,
+      "materials": [
+        "glass",
+        "enamel",
+        "porcelain",
+        "ink",
+        "signal",
+        "bronze"
+      ],
+      "rawBytes": 49108,
+      "bytes": 28024,
+      "sha256": "bbf4f33f4324b32e9017f83493a087c9ae60ac87aea11056c84d3d6189bffec2"
+    },
+    "road": {
+      "path": "assets/models/city/road.glb",
+      "triangles": 308,
+      "materials": [
+        "road",
+        "stone",
+        "porcelain"
+      ],
+      "rawBytes": 22008,
+      "bytes": 12200,
+      "sha256": "f5b8f1e3efc8e212e4bbf73851664aea44bb63d6f9b6d928802add0a4253b78a"
+    },
+    "sedan": {
+      "path": "assets/models/city/sedan.glb",
+      "triangles": 1128,
+      "materials": [
+        "porcelain",
+        "ink",
+        "mint",
+        "rubber",
+        "steel"
+      ],
+      "rawBytes": 53732,
+      "bytes": 26848,
+      "sha256": "c195036d5143cbb1aa8b935effe5169cac2fd1f8fe3c5c1ceefa1b7242145ffb"
+    },
+    "shear": {
+      "path": "assets/models/city/shear.glb",
+      "triangles": 14892,
+      "materials": [
+        "concrete",
+        "road",
+        "stone",
+        "ink",
+        "steel",
+        "glass",
+        "bronze",
+        "sand",
+        "enamel"
+      ],
+      "rawBytes": 909008,
+      "bytes": 333556,
+      "sha256": "d958b390ed0677f16886af96dd477a8bc5ee55708f501e067b4e3fc86db16464"
+    },
+    "skyline": {
+      "path": "assets/models/city/skyline.glb",
+      "triangles": 1764,
+      "materials": [
+        "concrete",
+        "ink",
+        "sand",
+        "enamel"
+      ],
+      "rawBytes": 109968,
+      "bytes": 44696,
+      "sha256": "7bf2d4b12e3239dc45772ee57461e31e2c1d64a9d4ab7558547eb80b6670e651"
+    },
+    "tenement": {
+      "path": "assets/models/city/tenement.glb",
+      "triangles": 14872,
+      "materials": [
+        "concrete",
+        "road",
+        "stone",
+        "sand",
+        "ink",
+        "steel",
+        "glass",
+        "enamel"
+      ],
+      "rawBytes": 907408,
+      "bytes": 330152,
+      "sha256": "ddb0824b74ab398dab36a331db1f2d5e0cdb6663329ecd8de659d611a21b8547"
+    },
+    "wreck": {
+      "path": "assets/models/city/wreck.glb",
+      "triangles": 1304,
+      "materials": [
+        "char",
+        "ink",
+        "signal",
+        "rubber",
+        "steel",
+        "bronze"
+      ],
+      "rawBytes": 64816,
+      "bytes": 33328,
+      "sha256": "75acd041b07e115d4fc2761a65dee171a39c16d19eba43f6ef6db7c8e5c52863"
+    },
+    "salt": {
+      "path": "assets/models/debris/salt.glb",
+      "triangles": 234,
+      "materials": [
+        "porcelain",
+        "ice"
+      ],
+      "rawBytes": 16108,
+      "bytes": 10900,
+      "sha256": "02e7a93aaafcf4564e04784cc17f07b0ce61fb4345ef04fa5b07a392eb4439ed"
+    },
+    "slab": {
+      "path": "assets/models/debris/slab.glb",
+      "triangles": 250,
+      "materials": [
+        "concrete",
+        "bronze"
+      ],
+      "rawBytes": 15208,
+      "bytes": 10156,
+      "sha256": "553159f4173bd7c45114a5f6a66c309b76d4b347209e469e6b67239163ebaeb6"
+    },
+    "breaker": {
+      "path": "assets/models/electronics/breaker.glb",
+      "triangles": 2692,
+      "materials": [
+        "ink",
+        "porcelain",
+        "enamel",
+        "rubber",
+        "lcd",
+        "mint",
+        "amber",
+        "steel",
+        "signal",
+        "bronze"
+      ],
+      "rawBytes": 160468,
+      "bytes": 75928,
+      "sha256": "9727b0d0c27d61d5dbf985b017de03f6c6988658447300233b0d0bdc7ac44634"
+    },
+    "console": {
+      "path": "assets/models/electronics/console.glb",
+      "triangles": 7260,
+      "materials": [
+        "enamel",
+        "signal",
+        "porcelain",
+        "ink",
+        "plastic",
+        "rubber",
+        "lcd",
+        "mint",
+        "amber",
+        "steel"
+      ],
+      "rawBytes": 363052,
+      "bytes": 153576,
+      "sha256": "45e2dbf27e8dfb2b0dde10a34e5932b7963f905489520a5554a8a8bdb3ad2285"
+    },
+    "rack": {
+      "path": "assets/models/electronics/rack.glb",
+      "triangles": 6828,
+      "materials": [
+        "ink",
+        "porcelain",
+        "enamel",
+        "rubber",
+        "lcd",
+        "mint",
+        "amber",
+        "steel",
+        "plastic",
+        "bronze",
+        "glass"
+      ],
+      "rawBytes": 396532,
+      "bytes": 164924,
+      "sha256": "00e232ebb6c9f1020a4d73f0a503b3bfe25ba1ebd4825d2ac242e940a839b144"
+    },
+    "scope": {
+      "path": "assets/models/electronics/scope.glb",
+      "triangles": 6588,
+      "materials": [
+        "enamel",
+        "signal",
+        "porcelain",
+        "ink",
+        "plastic",
+        "rubber",
+        "lcd",
+        "mint",
+        "amber",
+        "steel"
+      ],
+      "rawBytes": 324252,
+      "bytes": 141164,
+      "sha256": "b73a639b3da7a8482bfc17a9612c477777aa5c1ac33f4e9ebf463294ce71bb52"
+    },
+    "shuttle": {
+      "path": "assets/models/electronics/shuttle.glb",
+      "triangles": 432,
+      "materials": [
+        "mint",
+        "bronze"
+      ],
+      "rawBytes": 21960,
+      "bytes": 13060,
+      "sha256": "5ec2616a33eff16249ae85cb2bcd615923aaa389a100a6d528e035e30e6142f0"
+    },
+    "bench": {
+      "path": "assets/models/furniture/bench.glb",
+      "triangles": 2016,
+      "materials": [
+        "wood",
+        "enamel",
+        "bronze"
+      ],
+      "rawBytes": 90960,
+      "bytes": 42356,
+      "sha256": "827c7f5e6b8ee8c0d8c8b608446910595eab1f923f80842217dcbe8541249d8f"
+    },
+    "lantern": {
+      "path": "assets/models/furniture/lantern.glb",
+      "triangles": 340,
+      "materials": [
+        "bronze",
+        "amber",
+        "ink"
+      ],
+      "rawBytes": 17364,
+      "bytes": 12048,
+      "sha256": "4ae38177a6ee20f1aff7e8fa8bc0c15194d6dfe798dd33163f0ed2a18339545b"
+    },
+    "dish": {
+      "path": "assets/models/industrial/dish.glb",
+      "triangles": 4268,
+      "materials": [
+        "ink",
+        "enamel",
+        "steel",
+        "signal",
+        "porcelain",
+        "bronze"
+      ],
+      "rawBytes": 175164,
+      "bytes": 85384,
+      "sha256": "b0803f42c6f456311f60848c8184f606a19d457f03bacbd85f382bc435c6ee83"
+    },
+    "exchanger": {
+      "path": "assets/models/industrial/exchanger.glb",
+      "triangles": 10688,
+      "materials": [
+        "ink",
+        "porcelain",
+        "signal",
+        "bronze",
+        "steel",
+        "enamel",
+        "amber",
+        "mint"
+      ],
+      "rawBytes": 455512,
+      "bytes": 208252,
+      "sha256": "3538e8bfcd21cf285c7c4777227bd7511a145426023657e6731ac1821abb770b"
+    },
+    "track": {
+      "path": "assets/models/industrial/track.glb",
+      "triangles": 3624,
+      "materials": [
+        "ink",
+        "steel",
+        "bronze",
+        "enamel"
+      ],
+      "rawBytes": 164252,
+      "bytes": 74224,
+      "sha256": "4837dc3551df5d8bbbc76c2d0be6640e811cbdb1fb9e01718ce7e9cd1792e708"
+    },
+    "arm": {
+      "path": "assets/models/machinery/arm.glb",
+      "triangles": 5888,
+      "materials": [
+        "ink",
+        "signal",
+        "steel",
+        "rubber",
+        "sand"
+      ],
+      "rawBytes": 247004,
+      "bytes": 104372,
+      "sha256": "79a311c76c82a5466590c828deb5be353dbd0a365dbcc9e6deb90927a9c92d43"
+    },
+    "clock": {
+      "path": "assets/models/machinery/clock.glb",
+      "triangles": 4432,
+      "materials": [
+        "ink",
+        "mint",
+        "porcelain",
+        "bronze",
+        "sand",
+        "signal",
+        "enamel",
+        "steel"
+      ],
+      "rawBytes": 234212,
+      "bytes": 108644,
+      "sha256": "cb7ee184c7bbdcb3aeb9150aa544260de712906404452ae5801f1147fb862379"
+    },
+    "core": {
+      "path": "assets/models/machinery/core.glb",
+      "triangles": 9200,
+      "materials": [
+        "ink",
+        "amber",
+        "signal",
+        "bronze",
+        "steel",
+        "enamel"
+      ],
+      "rawBytes": 429620,
+      "bytes": 193208,
+      "sha256": "76ce738b7778e46374fb973dec71d5ffdb5cbc78e888a64e6ec818b724118c5d"
+    },
+    "crescent": {
+      "path": "assets/models/machinery/crescent.glb",
+      "triangles": 3100,
+      "materials": [
+        "ink",
+        "mint",
+        "porcelain",
+        "bronze",
+        "enamel",
+        "steel"
+      ],
+      "rawBytes": 156740,
+      "bytes": 73824,
+      "sha256": "de8273410ca90bf08e5c9f6948a851328e73c1e9dc4741b4e9c7e3b24e3c1f69"
+    },
+    "iris": {
+      "path": "assets/models/machinery/iris.glb",
+      "triangles": 4912,
+      "materials": [
+        "ink",
+        "mint",
+        "porcelain",
+        "bronze",
+        "enamel",
+        "steel"
+      ],
+      "rawBytes": 243888,
+      "bytes": 110336,
+      "sha256": "00a1161b9a2001044aaf77207e847fdb01e187ba8af3ac9e668a80d4f14e8462"
+    },
+    "pump": {
+      "path": "assets/models/machinery/pump.glb",
+      "triangles": 2192,
+      "materials": [
+        "enamel",
+        "steel",
+        "plastic",
+        "rubber",
+        "bronze",
+        "ink",
+        "signal"
+      ],
+      "rawBytes": 110096,
+      "bytes": 55988,
+      "sha256": "9c204d16e25274c5d3bff6824d180b9d48f2a4f14514f1e00c042707d240941f"
+    },
+    "rupture": {
+      "path": "assets/models/machinery/rupture.glb",
+      "triangles": 29156,
+      "materials": [
+        "ink",
+        "steel",
+        "amber",
+        "bronze",
+        "mint",
+        "enamel",
+        "porcelain",
+        "signal"
+      ],
+      "rawBytes": 1173828,
+      "bytes": 503320,
+      "sha256": "0ba727d70f04907756540938f08bb82598ecb4cb30970d39401e8b278d77d513"
+    },
+    "shutter": {
+      "path": "assets/models/machinery/shutter.glb",
+      "triangles": 520,
+      "materials": [
+        "enamel",
+        "porcelain",
+        "bronze",
+        "mint"
+      ],
+      "rawBytes": 25568,
+      "bytes": 16948,
+      "sha256": "1813fc0274ddbb4488a34c670aabd622c9be66c8f8ab8db8ff0969d8e33a2c46"
+    },
+    "turbine": {
+      "path": "assets/models/machinery/turbine.glb",
+      "triangles": 32686,
+      "materials": [
+        "ink",
+        "steel",
+        "amber",
+        "bronze",
+        "mint",
+        "enamel",
+        "porcelain",
+        "signal"
+      ],
+      "rawBytes": 2073320,
+      "bytes": 1110384,
+      "sha256": "9dc3799724e80e821031f5353b33cba98e575b5d6e25e4e30cea1315247a7b6f"
+    },
+    "banner": {
+      "path": "assets/models/props/banner.glb",
+      "triangles": 334,
+      "materials": [
+        "steel",
+        "fabric"
+      ],
+      "rawBytes": 11596,
+      "bytes": 8292,
+      "sha256": "5a8725096f3de287f831cc0e56e4cecb0f6d7f3866f6ae9124129afdd36f07e9"
+    },
+    "scale": {
+      "path": "assets/models/props/scale.glb",
+      "triangles": 1128,
+      "materials": [
+        "bronze",
+        "porcelain",
+        "steel",
+        "mint"
+      ],
+      "rawBytes": 51408,
+      "bytes": 26876,
+      "sha256": "be4122921155ecfe1b02bcbb694f0f736af36539ac4e3599bb6d0da85ab7d88e"
+    },
+    "tea": {
+      "path": "assets/models/props/tea.glb",
+      "triangles": 728,
+      "materials": [
+        "porcelain",
+        "bronze",
+        "wood",
+        "fabric"
+      ],
+      "rawBytes": 33532,
+      "bytes": 20084,
+      "sha256": "7730d7915f79266039fbcb5d64140694194743b16d561d14c6090891eef75ea4"
+    },
+    "fern": {
+      "path": "assets/models/vegetation/fern.glb",
+      "triangles": 3360,
+      "materials": [
+        "stone",
+        "road",
+        "lime",
+        "leaf"
+      ],
+      "rawBytes": 159144,
+      "bytes": 80616,
+      "sha256": "38d13bb1f2dbc2d21e5324bd494b7fcee02573a9799df77f0254ac6a84251eac"
+    }
+  },
+  "textures": {
+    "assets/textures/concrete/stone.ktx2": {
+      "bytes": 288699,
+      "sha256": "0366dbed29f77d6d0fb3185c3b57b934524036f5e45c9531aef119a188c60aff"
+    },
+    "assets/textures/decals/heat.png": {
+      "bytes": 10080,
+      "sha256": "202b38fc927a693a9f4b05c9de5b2040d0b78178a4f2441a7c0140c9ed7402a3"
+    },
+    "assets/textures/decals/lock.png": {
+      "bytes": 15179,
+      "sha256": "d44cbafb81982c66ad9a82103448928d9454bcaacf97073837b94a25e793e768"
+    },
+    "assets/textures/decals/panel.png": {
+      "bytes": 9343,
+      "sha256": "30cd73733fb23fca065445e9027a7088a32b7ec5dd20ed5b74877dd2d6ec084d"
+    },
+    "assets/textures/fabric/twill.ktx2": {
+      "bytes": 48751,
+      "sha256": "fa5aa1fb99363fc03fd874ad517d66fb845305a27bc5f1572f6d167ea95f1778"
+    },
+    "assets/textures/glass/smear.ktx2": {
+      "bytes": 276815,
+      "sha256": "237f6dd184b57e07ab3e14cd5c1fdb4701f8d23843bc7b67a9cc57c239a3a467"
+    },
+    "assets/textures/metal/brushed.ktx2": {
+      "bytes": 235802,
+      "sha256": "56bc057cec3a2a890203cb12d600c83203e890cf4564a978affe96ae298d1fb6"
+    },
+    "assets/textures/metal/coat.ktx2": {
+      "bytes": 201831,
+      "sha256": "f41cf4e98eb58cd3600cb1d653cdd2c4d1b314db50d1bb8d835024fc53c38c7c"
+    },
+    "assets/textures/plastic/grip.ktx2": {
+      "bytes": 256732,
+      "sha256": "9ff2041a7b25716a7d8134f8afee08468491d4119d1780a905264df89ca77c3e"
+    },
+    "assets/textures/wood/grain.ktx2": {
+      "bytes": 227596,
+      "sha256": "400005dcf2d14133c9bc29712dc4334932d40f50e3358a5e8f28bb05b23835f0"
+    },
+    "assets/textures/wood/veins.ktx2": {
+      "bytes": 237151,
+      "sha256": "f13c784af704a29f9fdab04dc059fb670f5a37d4283c96ee909f0853c02f8106"
+    }
+  },
+  "source": "tools/modeling/paint.py and decals.py. Type from bundled Noto Sans JP (OFL)."
+}

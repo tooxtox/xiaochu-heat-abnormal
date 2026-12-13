@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id), film=$('film'),ctx=film.getContext('2d'
 const read=path=>fetch(path).then(r=>{if(!r.ok)throw Error(`加载失败 ${path}`);return r.json()});
 const query=new URLSearchParams(location.search),requestedVersion=query.get('v')||(query.has('jizura')?'14':String(currentEdition));
 const version=requestedVersion==='21'?'20':requestedVersion==='39'?String(currentEdition):requestedVersion;
-const v44=version==='44';
+const v45=version==='45',v44=v45||version==='44';
 const v43=v44||version==='43',v42=v43||version==='42',v41=v42||version==='41',v40=v41||version==='40',v38=v40||version==='38',v37=v38||version==='37',v36=v37||version==='36',v35=v36||version==='35',v34=v35||version==='34',v33=v34||version==='33',v32=v33||version==='32',v31=v32||version==='31',v30=v31||version==='30',v29=v30||version==='29',v28=v29||version==='28',v27=v28||version==='27',v26=v27||version==='26',v25=v26||version==='25',v24=v25||version==='24',v23=v24||version==='23',v22=v23||version==='22',v20=v22||version==='20',v19=v20||version==='19',v18=v19||version==='18',v17=v18||version==='17',v16=v17||version==='16',exporting=query.get('export')==='1';
 const AUDIO_HINT='未找到音源：请把音频放到 assets/audio/song.m4a，或用「替换本地音源」载入。';
 let audioMissing=false;
@@ -89,15 +89,17 @@ if(v17){
    import('./v40_stages.mjs'),import('./v40_front_3d.mjs'),import('./v40_middle_3d.mjs'),import('./v40_final_3d.mjs'),
   ]);
   const {stages,factories}=rebuilt.prepareV40Stages(data,frontRooms,middleRooms,finalRooms);
-  if(v42)options.dressScene=(await import('./v42_sets_3d.mjs')).dressV42Scene;
-  else if(v41)options.dressScene=(await import('./v41_dressing_3d.mjs')).dressV41Scene;
+  if(!v45&&v42)options.dressScene=(await import('./v42_sets_3d.mjs')).dressV42Scene;
+  else if(!v45&&v41)options.dressScene=(await import('./v41_dressing_3d.mjs')).dressV41Scene;
   let v43Dress=null;
-  if(v43){
+  if(!v45&&v43){
    v43Dress=(await import('./v43_dress.mjs')).dressV43Scene;
    const base=options.dressScene;
    options.dressScene=(scene,context)=>{base?.(scene,context);v43Dress(scene,context);};
   }
-  const spaceDraw=v43
+  const spaceDraw=v45
+   ?await (await import('./v45_space.mjs')).drawV45SpaceFactory({...roomFactories,...factories})
+   :v43
    ?(await import('./v43_space.mjs')).drawV43SpaceFactory({...roomFactories,...factories},{dressScene:options.dressScene,shots:data.shots.shots,dof:v44})
    :space.drawV17SpaceFactory({...roomFactories,...factories},options);
   window.__space=spaceDraw;
@@ -116,6 +118,7 @@ const hasJizuraInputs=lyrics.lines.length>0&&jizuraDirection.lines.length>0;
 if(wantsJizura&&!hasJizuraInputs&&exporting){
  throw Error('导出 JIZURA 版本需要 data/lyrics.json 和 data/jizura_direction.json。');
 }
+if(v45||(v44&&query.has('at')))document.documentElement.dataset.mvBundledFonts='1';
 if(wantsJizura&&hasJizuraInputs){
  const {createJizuraLayer}=await import('./jizura_layer.mjs');
  const jizura=await createJizuraLayer(data);resources.jizuraDraw=jizura.draw;resources.jizuraSubtitle=jizura.subtitle;resources.finaleReadingAt=jizura.finaleReadingAt;window.JIZURA_INFO=jizura.info;window.JIZURA_LRC=jizura.lrc;
@@ -257,4 +260,16 @@ $('lyricFile').onchange=async e=>{
  finally{input.disabled=false;input.value=''}
 };
 $('status').textContent=audioMissing?AUDIO_HINT:wantsJizura&&!hasJizuraInputs?'画面已就绪 · JIZURA 歌词需在本地准备（见 README）。':lyrics.lines.length?`已加载 ${lyrics.lines.length} 行场景歌词 · ${lyrics.timingNote||'请检查演唱时间。'}`:'画面粗剪已就绪 · 尚未导入本地歌词。';
-await window.renderAt(6);window.MV_READY=true;
+if(v44&&!exporting){
+ const toggle=document.createElement('button');
+ toggle.textContent=v45?'对照 V44':'对照 V45';
+ toggle.onclick=()=>{
+   const url=new URL(location.href);
+   url.searchParams.set('v',v45?'44':'45');
+   url.searchParams.set('at',String(time));
+   location.assign(url);
+ };
+ $('fxReview').after(toggle);
+}
+const initial=v44&&query.has('at')?Number(query.get('at')):6;
+await window.renderAt(Number.isFinite(initial)?initial:6);window.MV_READY=true;

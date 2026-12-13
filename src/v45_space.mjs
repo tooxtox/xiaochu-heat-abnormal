@@ -1,0 +1,227 @@
+import * as THREE from '../node_modules/three/build/three.module.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { loadLibrary } from './v45_asset_loader.mjs';
+import { build } from './v45_scene_builder.mjs';
+import { inkPass } from './v45_npr.mjs';
+import { createDofPass, updateDofPass } from './v44_dof.mjs';
+
+const clamp = THREE.MathUtils.clamp;
+export async function drawV45SpaceFactory(rooms) {
+  const params = new URLSearchParams(location.search);
+  const debug = { dof: params.get('dof') !== '0', post: params.get('post') !== '0' };
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: false,
+    preserveDrawingBuffer: true,
+    powerPreference: 'high-performance',
+  });
+  if (!gl) return null;
+  const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: false, antialias: false });
+  renderer.setPixelRatio(1);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const library = await loadLibrary(renderer);
+  const device = gl.getExtension('WEBGL_debug_renderer_info');
+  window.v45GPU = device && gl.getParameter(device.UNMASKED_RENDERER_WEBGL);
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.12, 260);
+
+  let ink = null;
+  let composer = null,
+    renderPass = null,
+    gtao = null,
+    dofPass = null,
+    bloom = null,
+    composerWidth = 0,
+    composerHeight = 0;
+
+  function ensureComposer(width, height) {
+    if (composer && composerWidth === width && composerHeight === height) return;
+    if (composer) {
+      for (const pass of composer.passes) pass.dispose?.();
+      composer.dispose();
+    }
+    const target = new THREE.WebGLRenderTarget(width, height, { samples: 4, type: THREE.HalfFloatType });
+    composer = new EffectComposer(renderer, target);
+    renderPass = new RenderPass(new THREE.Scene(), camera);
+    composer.addPass(renderPass);
+    gtao = new GTAOPass(new THREE.Scene(), camera, width, height);
+    // SimplexNoise() uses a random permutation by default. Fix the denoise rotation per texel.
+    const rotations = gtao.pdNoiseTexture.image.data;
+    let seed = 4517;
+    for (let i = 0; i < rotations.length; i++) {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      rotations[i] = seed >>> 24;
+    }
+    gtao.pdNoiseTexture.needsUpdate = true;
+    gtao.updateGtaoMaterial({
+      radius: 0.85,
+      distanceExponent: 1.4,
+      thickness: 1.4,
+      scale: 1.15,
+      samples: 12,
+      distanceFallOff: 1,
+      screenSpaceRadius: false,
+    });
+    gtao.updatePdMaterial({
+      lumaPhi: 10,
+      depthPhi: 2,
+      normalPhi: 3,
+      radius: 6,
+      radiusExponent: 1.5,
+      rings: 2,
+      samples: 12,
+    });
+    gtao.blendIntensity = 1;
+    composer.addPass(gtao);
+    if (params.get('ink') !== '0') composer.addPass((ink = inkPass(gtao, width, height)));
+    if (debug.dof) {
+      dofPass = createDofPass(gtao.depthTexture, width, height);
+      composer.addPass(dofPass);
+    } else {
+      dofPass = null;
+    }
+    bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.21, 0.48, 0.93);
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+    composer.setSize(width, height);
+    if (dofPass) dofPass.uniforms.resolution.value.set(width, height);
+    composerWidth = width;
+    composerHeight = height;
+  }
+
+  // The original camera callbacks still own lens changes and world-space subject anchors.
+  // Never submit their legacy geometry or run upgradeScene against imported meshes.
+  function cameraTrack(which) {
+    if (rooms[which]) return rooms[which]();
+    return ({ t, shot, music, camera }) => {
+      const p = clamp((t - shot.start) / (shot.end - shot.start), 0, 1),
+        sign = shot.id % 2 ? 1 : -1;
+      if (which === 'corridor') {
+        const close = shot.mode === 'portrait',
+          x = sign * (close ? 2.66 : 1.55) + Math.sin(t * 0.62) * 0.28;
+        camera.position.set(x, 1.96 + Math.sin(t * 0.49) * 0.24, (close ? 4 : 11) - p * (close ? 3.1 : 8.7));
+        camera.lookAt(-x * 0.35, 2.12 + (music.onset || 0) * 0.06, -34);
+      } else if (which === 'star') {
+        const sweep = (p - 0.5) * sign;
+        camera.position.set(5.3 + sweep * 7 + Math.sin(t * 0.31) * 2, 2.2 + sweep * 2.5, 12 - p * 7);
+        camera.lookAt(-2.3 + sweep * 3, 3, -41);
+      } else throw Error(which);
+      return { userData: {} };
+    };
+  }
+
+  const cache = new Map();
+  function prepare(which) {
+    let entry = cache.get(which);
+    if (!entry) {
+      entry = { ...build(which, renderer, library), track: cameraTrack(which) };
+      cache.set(which, entry);
+      if (cache.size > 3) {
+        const [id, old] = cache.entries().next().value;
+        old.scene.traverse((o) => {
+          o.shadow?.dispose();
+          if (o.isInstancedMesh) {
+            o.dispose();
+            // Keep the decoded source in CPU memory. Re-upload only when used again.
+            o.geometry.dispose();
+            o.material.aoMap?.dispose();
+            o.material.dispose();
+          } else if (o.isMesh) {
+            o.geometry.dispose();
+            o.material.dispose();
+          }
+        });
+        cache.delete(id);
+      }
+    }
+    return entry;
+  }
+  function draw(c, which, t, shot, music, sceneCue = null, cityInk = null) {
+    draw.subject = draw.star = draw.characterLight = null;
+    const entry = prepare(which);
+    camera.up.set(0, 1, 0);
+    if (camera.fov !== 45) {
+      camera.fov = 45;
+      camera.updateProjectionMatrix();
+    }
+    const scale = Math.hypot(c.getTransform().a, c.getTransform().b);
+    const height = clamp(Math.round(1080 * scale), 270, 1080);
+    const width = Math.round((height * 16) / 9);
+    if (canvas.width !== width || canvas.height !== height) {
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    }
+    const context = { t, shot, music, camera, sceneCue, cityInk };
+
+    const metadata = entry.track(context).userData;
+    const scene = entry.scene;
+    scene.userData.subject = metadata.subject;
+
+    if (draw.study) {
+      const target = new THREE.Vector3(...entry.focus);
+      camera.position.copy(target).add(new THREE.Vector3(...draw.study));
+      camera.lookAt(target);
+      camera.fov = 45;
+      camera.updateProjectionMatrix();
+    }
+    camera.updateMatrixWorld();
+    entry.update(context, metadata);
+    if (debug.post) {
+      ensureComposer(width, height);
+      if (ink) {
+        const { color, dir, strength } = scene.userData.shaft;
+        ink.uniforms.beam.value.set(color).multiplyScalar(strength);
+        ink.uniforms.direction.value = dir;
+      }
+      renderPass.scene = scene;
+      gtao.scene = scene;
+      if (dofPass) updateDofPass(dofPass, { which, scene, camera, shot, cityInk, enabled: debug.dof });
+      if (dofPass?.enabled) dofPass.uniforms.maxBlur.value *= 0.26;
+      composer.render();
+    } else {
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+    }
+
+    draw.info = {
+      position: camera.position.toArray(),
+      target: entry.focus,
+      anchor: metadata.subject?.position.toArray(),
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+    };
+    draw.characterLight = scene.userData.characterLight;
+    if (scene.userData.star) {
+      const star = scene.userData.star.clone().project(camera);
+      if (Math.abs(star.x) <= 1 && Math.abs(star.y) <= 1 && Math.abs(star.z) <= 1) {
+        draw.star = [(1 + star.x) * 960, (1 - star.y) * 540];
+      }
+    }
+    const actor = scene.userData.subject;
+    if (actor?.position && Number.isFinite(actor.height)) {
+      const foot = actor.position.clone().project(camera);
+      const head = actor.position
+        .clone()
+        .add(new THREE.Vector3(0, actor.height, 0))
+        .project(camera);
+      draw.subject = {
+        x: (1 + foot.x) * 960,
+        y: (1 - foot.y) * 540,
+        height: (head.y - foot.y) * 540,
+        depth: foot.z,
+      };
+    }
+    c.drawImage(canvas, 0, 0, 1920, 1080);
+    return true;
+  }
+  draw.prepare = prepare;
+  return draw;
+}

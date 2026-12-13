@@ -41,6 +41,8 @@ if (!Number.isFinite(options['chunk-duration']) || options['chunk-duration'] < 0
 if (![options.width, options.height, options.fps].every(n => Number.isFinite(n) && n > 0) || !Number.isInteger(options.width) || !Number.isInteger(options.height) || options.width % 2 || options.height % 2 || options.fps > 120 || options.start < 0 || !Number.isFinite(options.start)) throw new Error('Use positive even dimensions, fps <=120, and start >=0.');
 if (!options.jizura && !options['self-test'] && !process.argv.includes('--engine') && !options.lyrics && !options['lyric-direction'] && !editions.some(n => options[`v${n}`])) options[`v${currentEdition}`] = true;
 const edition = editions.find(n => options[`v${n}`]);
+// V45 WebGL remains GPU-accelerated. Canvas compositing requires a stable CPU raster path.
+if (edition === 45) options['cpu-2d'] = true;
 if (edition) options.jizura = true;
 if (options.jizura) {
   if (options.lyrics || options['lyric-direction']) throw new Error('--jizura uses the project lyric data; custom lyric inputs are not supported.');
@@ -112,6 +114,13 @@ if (edition) {
   for (const folder of ['src', 'jizura/app', 'data', 'assets/fonts']) {
     const entries = await readdir(path.join(options.root, folder), { withFileTypes: true });
     for (const entry of entries) if (entry.isFile() && (folder !== 'data' || entry.name.endsWith('.json'))) files.push(`${folder}/${entry.name}`);
+  }
+  if (edition === 45) {
+    files.push('assets/model-manifest.json');
+    for (const folder of ['assets/models', 'assets/textures']) {
+      const names = await readdir(path.join(options.root, folder), { recursive: true });
+      for (const name of names) if (/\.(glb|ktx2|png)$/.test(name)) files.push(path.join(folder, name));
+    }
   }
   files.push(...new Set(Object.values(data.config.images)));
   if (withAudio) files.push(audioPath);
@@ -248,7 +257,7 @@ try {
       ...(options.gpu ? { args: ['--enable-gpu', options['cpu-2d'] ? '--disable-accelerated-2d-canvas' : '--enable-accelerated-2d-canvas',
         ...(options.angle && process.platform === 'win32' ? ['--force-high-performance-gpu'] : []),
         ...(options.angle ? [`--use-angle=${options.angle}`] : []),
-      ] } : {}),
+      ] } : edition===45 ? { args: ['--disable-accelerated-2d-canvas'] } : {}),
     });
     cleanup = async () => { await browser.close(); await new Promise(resolve => service.server.close(resolve)); };
     const page = await browser.newPage({ viewport: { width: options.width, height: options.height }, deviceScaleFactor: 1, reducedMotion: 'reduce' });

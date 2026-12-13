@@ -269,6 +269,7 @@ J.fontCSS = (key, px) => {
 const cssJobs = new Map();
 function attachFamily(spec) {
   if (!spec || typeof document === 'undefined' || !document.head) return Promise.resolve();
+  if (document.documentElement?.dataset.mvBundledFonts === '1') return Promise.resolve();
   if (cssJobs.has(spec)) return cssJobs.get(spec);
   const job = new Promise(res => {
     const l = document.createElement('link');
