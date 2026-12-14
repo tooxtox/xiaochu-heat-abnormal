@@ -459,10 +459,22 @@ export function renderMotionFrame(c,t,resources,data,width=1920,height=1080,rend
   return;
  }
  const incoming=canvasFor(resources,'incoming-camera',width,height),incomingContext=incoming.getContext('2d');reset(incomingContext,width,height);drawCamera(incomingContext,current,camera,width,height);
- const previous=canvasFor(resources,'previous-raw',width,height),previousContext=previous.getContext('2d');reset(previousContext,width,height);renderBaseFrame(previousContext,tr.outgoingTime,resources,data,width,height);
- resources.lineFlashStar=currentStar;
- resources.fx=currentFx;resources.glitch=currentGlitch;resources.fxOverride=currentOverride;
- const outgoing=canvasFor(resources,'outgoing-camera',width,height),outgoingContext=outgoing.getContext('2d');reset(outgoingContext,width,height);drawCamera(outgoingContext,previous,cameraAt(data,tr.outgoingTime),width,height);
+ // During an export wipe the outgoing image is frozen at cut - 1 frame.
+ // Reuse its existing camera canvas and face rectangles, never the incoming frame.
+ const outgoing=canvasFor(resources,'outgoing-camera',width,height);
+ const held=data.v45Export && resources.heldCut;
+ if(held && held.time===tr.outgoingTime && held.width===width && held.height===height && held.data===data){
+  if(held.faces.length)(resources.protect??=[]).push(...held.faces);
+ }else{
+  const faceCount=resources.protect?.length||0;
+  const previous=canvasFor(resources,'previous-raw',width,height),previousContext=previous.getContext('2d');
+  reset(previousContext,width,height);renderBaseFrame(previousContext,tr.outgoingTime,resources,data,width,height);
+  resources.lineFlashStar=currentStar;
+  resources.fx=currentFx;resources.glitch=currentGlitch;resources.fxOverride=currentOverride;
+  const outgoingContext=outgoing.getContext('2d');reset(outgoingContext,width,height);
+  drawCamera(outgoingContext,previous,cameraAt(data,tr.outgoingTime),width,height);
+  resources.heldCut=data.v45Export ? {time:tr.outgoingTime,width,height,data,faces:resources.protect?.slice(faceCount)||[]} : null;
+ }
  c.save();c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';compositeTransition(c,outgoing,incoming,tr,width,height);c.restore();
  drawRush(c,t,data,width,height);
 }

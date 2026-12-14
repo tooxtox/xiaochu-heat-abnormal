@@ -20,7 +20,7 @@ if all((before / f"45-{kind}" / (f["id"] + ".jpg")).exists() for kind in ("set",
     modes["本轮合成前后"] = ["prior-full", "45-full"]
 clips = {
     label: name
-    for label, name in [("循环走廊", "corridor.mp4"), ("冷暖混剪", "weather.mp4")]
+    for label, name in [("黑星破坏", "black-star.mp4"), ("循环走廊", "corridor.mp4"), ("冷暖混剪", "weather.mp4")]
     if (root / name).exists()
 }
 html = """<!doctype html><html lang="zh-CN"><meta charset="UTF-8">

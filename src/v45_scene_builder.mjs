@@ -4,10 +4,9 @@ import { light } from './v45_lighting.mjs';
 import { weatherMaterials } from './v45_materials.mjs';
 import { weather, corridorPhase } from './v45_weather.mjs';
 import { layout, design, roomId } from './v45_sets.mjs';
-import { createBlackStar } from './v18_city_3d.mjs';
-import { DIVE_START, IMPACT_BEAT } from './v25_impact.mjs';
+import { blackStar, bindDamage } from './v45_blackstar.mjs';
+import { IMPACT_BEAT } from './v25_impact.mjs';
 
-const radii = { 10: 10, 14: 6.8, 20: 6.4, 24: 13, 25: 10, 26: 8, 27: 11, 29: 13.7, 31: 17, 32: 12 };
 const waters = new Set([9, 16, 19, 20, 23, 27, 31, 33]);
 function water(scene, style, id) {
   const material = new T.ShaderMaterial({
@@ -64,6 +63,13 @@ export function build(which, renderer, library) {
     updates.push((t) => fn(group, t));
   }
   layout(id, put, mobile);
+  bindDamage(
+    id,
+    placements,
+    scene,
+    (group, key, matrix) => batch(group, library, new Map([[key, [matrix]]])),
+    updates,
+  );
   // Near buildings keep open storeys. Switch whole distant blocks to proxy geometry.
   for (const name of ['shear', 'tenement']) {
     const matrices = placements.get(name);
@@ -93,11 +99,7 @@ export function build(which, renderer, library) {
   const ambient = scene.environmentIntensity;
   updates.push(weather(scene, shell, style));
   if (waters.has(id)) updates.push(water(scene, style, id));
-  const star = radii[id] ? createBlackStar(scene) : null;
-  if (star) {
-    star.corona.material.uniforms.tint.value.set(style.accent);
-    star.tint.forEach((m, i) => m.color.set(i % 3 ? style.accent : style.key));
-  }
+  const star = blackStar(scene, style);
   const d = style.distance;
   scene.userData.shaft = {
     color: style.key,
@@ -135,7 +137,7 @@ export function build(which, renderer, library) {
     scene,
     focus: style.focus,
     studies,
-    update({ t, music, camera, sceneCue }, metadata) {
+    update({ t, music, camera, sceneCue, study }, metadata) {
       const hit = music.onset || 0;
       pulse.intensity = (id === 28 ? 83 : id === 2 ? 0 : style.hot ? 11 : 3) * (1 + hit * 0.47);
       if (id === 2) shell.position.z = corridorPhase(t, sceneCue) * 24;
@@ -151,25 +153,11 @@ export function build(which, renderer, library) {
         });
         pulse.intensity *= fade;
       }
-      if (star) {
-        let r = radii[id];
-        star.object.visible = true;
-        if (id === 32) {
-          const u = T.MathUtils.clamp((t - DIVE_START) / (IMPACT_BEAT - DIVE_START), 0, 1) ** 1.7;
-          r = 11.8 - 4.7 * u;
-          star.object.position.set(-23 * (1 - u), r + 29 * (1 - u), -38 - 48 * (1 - u));
-          r *= Math.max(0.12, 1 - Math.max(0, t - IMPACT_BEAT) * 8);
-          star.object.visible = t < IMPACT_BEAT + 0.14;
-          pulse.intensity = t < IMPACT_BEAT ? 55 * u ** 4 : 9800 * Math.exp(-(t - IMPACT_BEAT) * 8);
-        } else if (id === 10) star.object.position.set(-4, 7, -47);
-        else star.object.position.copy(metadata.star);
-        if (id === 31)
-          r = 16.4 + (3.88 * (t - sceneCue.start)) / (sceneCue.end - sceneCue.start) + hit * 0.46;
-        star.object.scale.setScalar(r);
-        star.disc.rotation.set(1.22 + Math.sin(t * 0.34) * 0.085, -0.17, -0.26 + 0.08 * hit);
-        star.corona.quaternion.copy(camera.quaternion);
-        star.corona.material.uniforms.heat.value = hit;
-        scene.userData.star = star.object.visible ? star.object.position : null;
+      if (star) star(t, camera, metadata, hit, sceneCue, study);
+      if (id === 32) {
+        const age = t - IMPACT_BEAT;
+        pulse.position.set(0, 2, -38);
+        pulse.intensity = age < 0 ? 25 : 6100 * Math.exp(-age * 8);
       }
     },
   };

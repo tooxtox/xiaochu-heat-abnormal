@@ -17,6 +17,11 @@ export function light(scene, renderer, { top, haze, key, accent, from, density, 
   sun.target.position.fromArray(focus);
   sun.castShadow = id !== 2;
   Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 23, bottom: -23, near: 0.2, far: 110 });
+  // Nothing in these rooms moves in light space. Animated fog and embers do not cast.
+  if ([1, 'relay', 3, 4, 5, 8, 9, 11, 13, 15, 16, 17, 18, 19, 22, 23, 28, 30, 33].includes(id)) {
+    sun.shadow.autoUpdate = false;
+    sun.shadow.needsUpdate = true;
+  }
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.037;
   sun.shadow.bias = -0.00016;

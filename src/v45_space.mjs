@@ -8,6 +8,8 @@ import { loadLibrary } from './v45_asset_loader.mjs';
 import { corridorPhase } from './v45_weather.mjs';
 import { design, roomId } from './v45_sets.mjs';
 import { build } from './v45_scene_builder.mjs';
+import { horizonLens } from './v45_blackstar.mjs';
+import { DIVE_START, IMPACT_BEAT } from './v25_impact.mjs';
 import { inkPass } from './v45_npr.mjs';
 import { createDofPass, updateDofPass } from './v44_dof.mjs';
 
@@ -37,7 +39,8 @@ export async function drawV45SpaceFactory(rooms) {
   // Keep transparent weather out of the depth / normal override used by AO, ink and DOF.
   const depthCamera = camera.clone();
   camera.layers.enable(1);
-  let ink = null;
+  let ink = null,
+    lens = null;
   let composer = null,
     renderPass = null,
     gtao = null,
@@ -94,7 +97,9 @@ export async function drawV45SpaceFactory(rooms) {
     }
     bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.21, 0.48, 0.93);
     composer.addPass(bloom);
-    composer.addPass(new OutputPass());
+    const output = new OutputPass();
+    lens = horizonLens(output, gtao.depthTexture);
+    composer.addPass(output);
     composer.setSize(width, height);
     if (dofPass) dofPass.uniforms.resolution.value.set(width, height);
     composerWidth = width;
@@ -104,6 +109,23 @@ export async function drawV45SpaceFactory(rooms) {
   // The original camera callbacks still own lens changes and world-space subject anchors.
   // Never submit their legacy geometry or run upgradeScene against imported meshes.
   function cameraTrack(which) {
+    if (which === 'impact') {
+      const views = [
+        [21, 16, 9],
+        [-17, 12, 12],
+        [10, 9, -1],
+        [-13, 7, -3],
+        [8, 5, 9],
+      ];
+      return ({ camera, shot, t }) => {
+        const f = clamp((t - DIVE_START) / (IMPACT_BEAT - DIVE_START), 0, 1) ** 1.7;
+        camera.position.fromArray(views[clamp(shot.id - 4114, 0, 4)]);
+        camera.position.x += 2.6 * f;
+        camera.position.z -= 4.7 * f;
+        camera.lookAt(0, 8, -38);
+        return { userData: {} };
+      };
+    }
     if (which !== 'corridor' && rooms[which]) return rooms[which]();
     return ({ t, shot, camera, sceneCue }) => {
       const p = clamp((t - shot.start) / (shot.end - shot.start), 0, 1),
@@ -166,7 +188,7 @@ export async function drawV45SpaceFactory(rooms) {
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     }
-    const context = { t, shot, music, camera, sceneCue, cityInk };
+    const context = { t, shot, music, camera, sceneCue, cityInk, study: draw.study };
 
     const metadata = entry.track(context).userData;
     const scene = entry.scene;
@@ -198,6 +220,7 @@ export async function drawV45SpaceFactory(rooms) {
       if (dofPass)
         updateDofPass(dofPass, { which, scene, camera, shot: lensShot, cityInk, enabled: debug.dof });
       if (dofPass?.enabled) dofPass.uniforms.maxBlur.value *= 0.26;
+      lens(scene, camera);
       composer.render();
     } else {
       renderer.setRenderTarget(null);

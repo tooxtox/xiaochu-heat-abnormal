@@ -310,7 +310,7 @@ export function layout(id, put, mobile) {
       put('dish', id === 10 ? -3 : 3, 0, id === 10 ? -21 : -23, 0.97, id === 10 ? 0.72 : -0.84);
       put('scope', -1.9, 0, -8, 1.12, 0.23);
       if (id === 14) {
-        skyline(-87, -22);
+        skyline(-87, -22, 2);
         put('crescent', -8, -2, -46, 2.32);
       } else {
         put('arm', 7, 0, -12);
@@ -476,6 +476,8 @@ export function layout(id, put, mobile) {
       for (const s of sides) {
         walk(s * 6, 12, s === 1 ? 6 : 5, 1.96);
         walk(s * 6, -39, 6, 1.96);
+        // The road used to start broken. Its two leading spans are now hit on camera.
+        put('deck', s * 6, 1.96, s === 1 ? -24 : -18);
         for (let i = 0; i < 3; i++) put('truss', s * 9.9, 1.97, 9 - 12 * i, 1, pi / 2);
         put('slab', s * 6, 1.96, s === 1 ? -20 : -14, 1.72);
       }
@@ -529,11 +531,15 @@ export function layout(id, put, mobile) {
       put('pier', -6, -0.1, -52);
       for (let i = 0; i < 8; i++)
         for (const s of sides) {
-          if (s < 0 && (i === 5 || i === 4)) continue; // service cut for the tracking dish
-          mobile('vent', [s * 7, 0, -17 - i * 7], [2, 2.2, 1], (o, t) => {
-            o.position.y = -3.1 * TClamp((t - 225.88 - i * 0.47) / 0.38);
-            o.rotation.y = (-s * pi) / 2;
-          });
+          if (s < 0 && (i === 4 || i === 5)) continue; // service cut for the tracking dish
+          if ((s < 0 && [0, 2, 6].includes(i)) || (s > 0 && [1, 3].includes(i))) {
+            put('vent', s * 7, 0, -17 - i * 7, [2, 2.2, 1], (-s * pi) / 2);
+          } else {
+            mobile('vent', [s * 7, 0, -17 - i * 7], [2, 2.2, 1], (o, t) => {
+              o.position.y = -3.1 * TClamp((t - 225.88 - i * 0.47) / 0.38);
+              o.rotation.y = (-s * pi) / 2;
+            });
+          }
           put('truss', s * 7, -2.46, -17 - i * 7, 0.58, pi / 2);
         }
       skyline(-96, -11, 2);
@@ -547,7 +553,7 @@ export function layout(id, put, mobile) {
       put('rupture', 0, 1.26, -42, 2.1, 0, -0.66, 0.27);
       wreck(-4, -26, 1.8);
       wreck(4, -43);
-      for (const s of sides) put('shear', s * 15, -3, -50, 1.24, s * 0.43, 0, s * 0.12);
+      for (const s of sides) put('shear', s * 18, -3, -50, 1.24, s * 0.43, 0, s * 0.12);
       break;
     case 33:
       walk(-3, 9, 12);

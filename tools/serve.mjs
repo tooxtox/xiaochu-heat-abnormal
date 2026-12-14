@@ -5,11 +5,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export async function startServer(root = projectRoot, port = 0, host = '127.0.0.1') {
+export async function startServer(root = projectRoot, port = 0, host = '127.0.0.1', frames = null) {
   root = path.resolve(root);
   const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.m4a': 'audio/mp4', '.woff2': 'font/woff2', '.mp4': 'video/mp4' };
   const server = http.createServer(async (req, res) => {
     try {
+      if (frames && req.url===frames.endpoint) return frames.receive(req,res);
       const relative = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/+/, '');
       let file = path.resolve(root, relative || 'index.html');
       if (file !== root && !file.startsWith(root + path.sep)) throw new Error('Invalid path');

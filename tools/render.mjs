@@ -9,6 +9,8 @@ import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { projectRoot, startServer } from './serve.mjs';
 import { editions, currentEdition } from '../src/edition.mjs';
+import { freemem, availableParallelism } from 'node:os';
+import { framePipe } from './v45_frames.mjs';
 import { verifyJoins } from './check_joins.mjs';
 
 const defaults = { root: projectRoot, width: 1920, height: 1080, fps: 60, start: 0, engine: 'native', preset: 'fast', crf: 18, 'chunk-duration': 60, jobs: 1, 'encoder-threads': 4 };
@@ -27,16 +29,18 @@ for (let i = 2; i < process.argv.length; i++) {
   }
 }
 if (options.help) {
-  console.log(`node tools/render.mjs [--output export/movie.mp4] [--start 0] [--duration 20] [--fps 60] [--width 1920] [--height 1080] [--jobs 1-8] [--encoder-threads 1-16] [--audio assets/audio/song.m4a] [--lyrics PATH] [--lyric-direction PATH] [--silent] [--engine native|browser] [--jizura] [${editionFlags.map(flag=>'--'+flag).join('|')}] [--gpu] [--angle vulkan|d3d11|gl] [--cpu-2d] [--nvenc] [--browser PATH] [--preset fast] [--crf 18] [--chunk-duration 60] [--self-test]`);
+  console.log(`node tools/render.mjs [--output export/movie.mp4] [--start 0] [--duration 20] [--fps 60] [--width 1920] [--height 1080] [--jobs auto|1-8] [--encoder-threads 1-16] [--audio assets/audio/song.m4a] [--lyrics PATH] [--lyric-direction PATH] [--silent] [--engine native|browser] [--jizura] [${editionFlags.map(flag=>'--'+flag).join('|')}] [--gpu] [--angle vulkan|d3d11|gl] [--cpu-2d] [--nvenc] [--browser PATH] [--preset fast] [--crf 18] [--chunk-duration 60] [--self-test]`);
   process.exit(0);
 }
 for (const name of ['width', 'height', 'fps', 'start', 'crf']) options[name] = Number(options[name]);
 options.start = +options.start.toFixed(9);
 options['chunk-duration'] = Number(options['chunk-duration']);
+const autoJobs = options.jobs === 'auto' || !process.argv.includes('--jobs');
+if (autoJobs) options.jobs = 1;
 options.jobs = Number(options.jobs);
 options['encoder-threads'] = Number(options['encoder-threads']);
 if (!Number.isInteger(options['encoder-threads']) || options['encoder-threads'] < 1 || options['encoder-threads'] > 16) throw new Error('--encoder-threads must be an integer between 1 and 16.');
-if(!Number.isInteger(options.jobs)||options.jobs<1||options.jobs>8)throw new Error('--jobs must be an integer between 1 and 8.');
+if(!Number.isInteger(options.jobs)||options.jobs<1||options.jobs>8)throw new Error('--jobs must be an integer between 1 and 8 or auto.');
 if (!Number.isFinite(options['chunk-duration']) || options['chunk-duration'] < 0) throw new Error('--chunk-duration must be nonnegative.');
 if (![options.width, options.height, options.fps].every(n => Number.isFinite(n) && n > 0) || !Number.isInteger(options.width) || !Number.isInteger(options.height) || options.width % 2 || options.height % 2 || options.fps > 120 || options.start < 0 || !Number.isFinite(options.start)) throw new Error('Use positive even dimensions, fps <=120, and start >=0.');
 if (!options.jizura && !options['self-test'] && !process.argv.includes('--engine') && !options.lyrics && !options['lyric-direction'] && !editions.some(n => options[`v${n}`])) options[`v${currentEdition}`] = true;
@@ -66,7 +70,7 @@ function command(executable, args) {
 function probe(file) { return JSON.parse(command('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file])); }
 const nvencTimescales = options.nvenc ? [
   ...(/^\s*-movie_timescale\s/m.test(command('ffmpeg',['-hide_banner','-h','muxer=mp4'])) ? ['-movie_timescale','60000'] : []),
-  '-video_track_timescale','15360',
+  '-video_track_timescale',edition === 45 ? '60000' : '15360',
 ] : [];
 async function readJSON(file, fallback) {
   try { return JSON.parse(await readFile(path.resolve(options.root, file), 'utf8')); }
@@ -116,7 +120,7 @@ if (edition) {
     for (const entry of entries) if (entry.isFile() && (folder !== 'data' || entry.name.endsWith('.json'))) files.push(`${folder}/${entry.name}`);
   }
   if (edition === 45) {
-    files.push('assets/model-manifest.json');
+    files.push('assets/model-manifest.json','tools/v45_frames.mjs','tools/serve.mjs');
     for (const folder of ['assets/models', 'assets/textures']) {
       const names = await readdir(path.join(options.root, folder), { recursive: true });
       for (const name of names) if (/\.(glb|ktx2|png)$/.test(name)) files.push(path.join(folder, name));
@@ -141,6 +145,20 @@ if (options['chunk-duration'] > 0 && count > Math.max(1, Math.floor(options['chu
   const chunkFrames = Math.max(1, Math.floor(options['chunk-duration'] * options.fps)), segments = [];
   try {
     const chunkCount=Math.ceil(count/chunkFrames);let nextChunk=0;
+    // Two 1080p browser workers can occupy 4+ GiB of RAM. Leave space for the OS.
+    const adaptive = autoJobs && edition === 45 && options.gpu && options.nvenc && chunkCount > 1;
+    if (adaptive) {
+      const free = Math.floor(freemem()/1048576);
+      const cores = availableParallelism();
+      const probe = spawnSync('nvidia-smi', ['--query-gpu=memory.free','--format=csv,noheader,nounits'],
+        { encoding:'utf8', windowsHide:true, timeout:2500 });
+      const videoFree = probe.status === 0 ? Number(probe.stdout.trim().split(/\s+/)[0]) : 0;
+      if (free >= 5632 && cores >= 8 && videoFree >= 3072 && options.width*options.height <= 1920*1080) {
+        options.jobs = 2;
+      }
+      qa.workerBudget = { jobs: options.jobs, freeMiB: free, videoFreeMiB: videoFree, cores };
+      console.log('V45 worker budget',qa.workerBudget);
+    }
     async function renderPart(index){
       const offset=index*chunkFrames;
       const frames = Math.min(chunkFrames, count - offset), name = `part-${String(index).padStart(4, '0')}.mp4`, part = path.join(temp, name);
@@ -171,7 +189,16 @@ if (options['chunk-duration'] > 0 && count > Math.max(1, Math.floor(options['chu
       if (!report.checks.encoding.passed || report.checks.encoding.frames !== frames) throw new Error('Chunk frame verification failed.');
       segments[index]={ name, start: options.start + offset / options.fps, frames, report };
     }
-    const results=await Promise.allSettled(Array.from({length:Math.min(options.jobs,chunkCount)},async()=>{while(nextChunk<chunkCount){const index=nextChunk++;await renderPart(index)}}));
+    async function worker(number) {
+      while (nextChunk < chunkCount) {
+        if (adaptive && number > 0 && freemem() < 2688*1048576) {
+          console.log('Low memory, finishing with one worker.');
+          return;
+        }
+        await renderPart(nextChunk++);
+      }
+    }
+    const results=await Promise.allSettled(Array.from({length:Math.min(options.jobs,chunkCount)},(_,i)=>worker(i)));
     const failed=results.filter(r=>r.status==='rejected');if(failed.length)throw new AggregateError(failed.map(r=>r.reason),'One or more render workers failed.');
     const list = path.join(temp, 'concat.txt');
     await writeFile(list, segments.map(segment => `file '${segment.name}'`).join('\n'));
@@ -249,7 +276,8 @@ try {
     };
   } else {
     const { chromium } = dependency('playwright');
-    const service = await startServer(options.root);
+    const pipe = edition===45 ? framePipe(options.width,options.height) : null;
+    const service = await startServer(options.root,0,'127.0.0.1',pipe);
     const browserPath = options.browser || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
     const browser = await chromium.launch({
       headless: true,
@@ -283,17 +311,23 @@ try {
     }
     await page.evaluate(async ({ lyrics, lyricDirection }) => { Object.assign(window.MVData, { lyrics, lyricDirection }); await document.fonts.ready; window.__renderSample = document.createElement('canvas'); window.__renderSample.width = 64; window.__renderSample.height = 36; }, { lyrics: data.lyrics, lyricDirection: data.lyricDirection });
     renderer = async t => {
-      const frame = await page.evaluate(async ({ t, width, height }) => {
+      const frame = await page.evaluate(async ({ t, width, height, endpoint }) => {
         const canvas = document.querySelector('#film');
         if (canvas.width !== width) canvas.width = width;
         if (canvas.height !== height) canvas.height = height;
+        if(endpoint)window.MVData.v45Export=true;
         await window.renderAt(t, { width, height });
-        const sample = window.__renderSample.getContext('2d'); sample.drawImage(canvas, 0, 0, 64, 36);
-        return { png: canvas.toDataURL('image/png').split(',')[1], sample: Array.from(sample.getImageData(0, 0, 64, 36).data), width: canvas.width, height: canvas.height };
-      }, { t, width: options.width, height: options.height });
+        const sample = window.__renderSample.getContext('2d', endpoint ? {willReadFrequently:true} : undefined); sample.drawImage(canvas, 0, 0, 64, 36);
+        if (endpoint) {
+          const data=canvas.getContext('2d').getImageData(0,0,width,height).data;
+          const response=await fetch(endpoint,{method:'POST',body:new Blob([data])});
+          if(!response.ok)throw Error('Frame transfer failed: '+response.status);
+        }
+        return { png: endpoint ? null : canvas.toDataURL('image/png').split(',')[1], sample: btoa(String.fromCharCode(...sample.getImageData(0, 0, 64, 36).data)), width: canvas.width, height: canvas.height };
+      }, { t, width: options.width, height: options.height, endpoint:pipe?.endpoint });
       if (frame.width !== options.width || frame.height !== options.height) throw new Error('renderAt changed requested export dimensions.');
       if (browserErrors.length) throw new Error(browserErrors.join('\n'));
-      return { buffer: Buffer.from(frame.png, 'base64'), sample: frame.sample };
+      return { buffer: pipe ? pipe.take() : Buffer.from(frame.png, 'base64'), sample: Buffer.from(frame.sample,'base64') };
     };
   }
   // 浏览器里一块"刚创建"的画布走的是冷光栅化路径，与后续复用时存在亚像素差别；
@@ -302,7 +336,7 @@ try {
   const warm = async time => {
     if (options.engine !== 'browser') return;
     // Chrome can switch raster paths on the fifth canvas readback in a fresh V17 worker.
-    const reads = edition >= 17 ? 6 : edition === 16 ? 3 : 1;
+    const reads = edition===45 ? (time===options.start?1:0) : edition >= 17 ? 6 : edition === 16 ? 3 : 1;
     for (let i = 0; i < reads; i++) await renderer(time);
   };
   await warm(options.start);
@@ -318,11 +352,16 @@ try {
   qa.checks.firstFrameRetention = { passed: hash(first.buffer) === firstHash, beforeSha256: firstHash, afterSha256: hash(first.buffer) };
   if (!qa.checks.firstFrameRetention.passed) throw new Error('Held first-frame pixels changed after later QA renders.');
   if (!qa.checks.determinism.passed) throw new Error('Same-time rendering produced different pixels. Remove wall-clock/random state.');
-  const input = options.engine === 'native' ? ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${options.width}x${options.height}`, '-framerate', String(options.fps)] : ['-f', 'image2pipe', '-vcodec', 'png', '-framerate', String(options.fps)];
+  if (edition===45) qa.frameTransport='rgba-loopback';
+  const input = options.engine === 'native' || edition===45 ? ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${options.width}x${options.height}`, '-framerate', String(options.fps)] : ['-f', 'image2pipe', '-vcodec', 'png', '-framerate', String(options.fps)];
   const args = ['-hide_banner', '-loglevel', 'warning', '-nostdin', '-y', ...input, '-i', 'pipe:0'];
   if (withAudio) args.push('-ss', String(options.start), '-i', audioPath);
   args.push('-map', '0:v:0');
   if (withAudio) args.push('-map', '1:a:0', '-c:a', 'aac', '-b:a', '320k');
+  if (edition === 45) {
+    args.push('-vf','scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+      '-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709');
+  }
   const codec = options.nvenc
     ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(options.crf), '-b:v', '0', '-profile:v', 'high', '-bf', '2', '-g', '120', '-spatial_aq', '1', ...nvencTimescales]
     : ['-c:v', 'libx264', '-preset', options.preset, '-crf', String(options.crf)];

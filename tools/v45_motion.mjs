@@ -73,17 +73,32 @@ try {
   for (const sample of loop.repeat) assert.equal(sample.peak, 0);
   for (const row of loop.across) assert(row[1] > 0 && row[1] < 1.5 * Math.max(row[0], row[2]));
   if (!process.argv.includes('--check')) {
-    const sequences = {
-      corridor: [[2.75, 8]], // two full cycles, including the internal seam
-      weather: [
-        [1, 1.5],
-        [53.35, 2],
-        [47.4, 2],
-        [210.18, 2],
-        [212.8, 2],
-        [233.1, 2],
-      ],
-    };
+    const sequences = process.argv.includes('--star')
+      ? {
+          'black-star': [
+            [62.8, 4],
+            [86.8, 1],
+            [129.5, 2],
+            [194.7, 2],
+            [201, 1],
+            [206.3, 1.5],
+            [210, 2.5],
+            [215.5, 1.5],
+            [225.9, 2.5],
+            [229.6, 2],
+          ],
+        }
+      : {
+          corridor: [[2.75, 8]], // two full cycles, including the internal seam
+          weather: [
+            [1, 1.5],
+            [53.35, 2],
+            [47.4, 2],
+            [210.18, 2],
+            [212.8, 2],
+            [233.1, 2],
+          ],
+        };
     for (const [name, clips] of Object.entries(sequences)) {
       const dir = 'work/v45/' + name;
       mkdirSync(dir, { recursive: true });
@@ -94,10 +109,7 @@ try {
             (t) => sampleBackground(t).canvas.toDataURL('image/jpeg', 0.95).split(',')[1],
             time + i / fps,
           );
-          writeFileSync(
-            dir + '/' + String(frame++).padStart(4, '0') + '.jpg',
-            Buffer.from(encoded, 'base64'),
-          );
+          writeFileSync(dir + '/' + String(frame++).padStart(4, '0') + '.jpg', Buffer.from(encoded, 'base64'));
         }
         console.log(name, frame);
       }
