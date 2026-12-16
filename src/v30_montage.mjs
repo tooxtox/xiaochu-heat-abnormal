@@ -1,3 +1,4 @@
+import {landscape} from './v45_edit.mjs';
 import { showsCharacter } from './v44_character.mjs';
 
 const W=1920,H=1080;
@@ -71,6 +72,9 @@ function originalMontageAt(data, shot, time) {
 }
 
 export function montageAt(data, shot, time) {
+  // Hold the bridge and city wide through the failure. Other manga accents
+  // still articulate the musical cuts, including line-art shots of the star.
+  if(landscape(data,time,shot)&&![3093,4107].includes(shot.id))return undefined;
   const style=originalMontageAt(data,shot,time);
   if(showsCharacter(data,time)||!style||style==='red-city')return style;
   // The terminal montage now cuts to the buildings the observer was watching.
@@ -127,6 +131,14 @@ function cityInk(c,t,resources,scene,shot,music,style,wrap) {
     rgba[j+3]=255;
   }
   ctx.putImageData(frame,0,0);
+  if(resources.frontSpace.star && globalThis.__space?.gradeFor){
+    // Preserve type contrast where scarlet city hatching and the lyric share the same ink.
+    const halo=ctx.createRadialGradient(w*.5,h*.49,0,w*.5,h*.49,w*.44);
+    const shade=paper?'238,236,230':'7,4,11';
+    halo.addColorStop(0,'rgba('+shade+',.6)');
+    halo.addColorStop(1,'rgba('+shade+',0)');
+    ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=halo;ctx.fillRect(0,0,w,h);ctx.restore();
+  }
   c.drawImage(canvas,0,0,W,H);
   return true;
 }

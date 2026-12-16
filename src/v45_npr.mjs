@@ -1,8 +1,12 @@
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { Vector2, Color } from 'three';
+import { surfaceInk } from './v45_radiation.mjs';
+import { Vector2, Color, Matrix4, Vector3, Vector4 } from 'three';
 export function inkPass(gtao, w, h) {
   const pass = new ShaderPass({
     uniforms: {
+      field: { value: new Vector4() },
+      unproject: { value: new Matrix4() },
+      epicentre: { value: new Vector3() },
       beam: { value: new Color() },
       direction: { value: 1 },
       tDiffuse: { value: null },
@@ -15,6 +19,7 @@ export function inkPass(gtao, w, h) {
     fragmentShader: `varying vec2 uv0;
    uniform sampler2D tDiffuse,dep,norm;
    uniform vec2 px;uniform vec3 beam;uniform float direction;
+   ${surfaceInk}
    float depth(vec2 p){return .12/(1.-texture2D(dep,p).r*.99953846);}
    void main(){
     vec3 rgb=texture2D(tDiffuse,uv0).rgb;
@@ -37,10 +42,21 @@ export function inkPass(gtao, w, h) {
       float slit=abs(fract(x*.107+.23)-.5);
       light+=exp(-z*.065)*(1.-smoothstep(.025,.145,slit))*smoothstep(-4.,2.,p.y);
     }
+    if(field.x>0. && d<120.)rgb=irradiate(rgb,uv0,texture2D(dep,uv0).r);
     gl_FragColor=vec4(mix(rgb,vec3(.008,.013,.03),.38*edge)+beam*light*reach/180.,1.);
    }`,
   });
   pass.uniforms.norm.value = gtao.normalTexture;
   pass.uniforms.dep.value = gtao.depthTexture;
+  pass.updateField = (scene, camera) => {
+    const u = pass.uniforms;
+    const star = scene.userData.blackStar;
+    u.field.value.x = 0;
+    if (!star || !scene.userData.star) return;
+    const v = star.weather;
+    u.field.value.set(v.reach, v.weight, v.step, Number(v.ink));
+    u.epicentre.value.copy(star.position);
+    u.unproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+  };
   return pass;
 }

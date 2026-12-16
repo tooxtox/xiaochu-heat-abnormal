@@ -1,3 +1,4 @@
+import {contextAt,rushForRoom} from './v45_edit.mjs';
 // V44 181.8 BPM Compact-Tension & Simultaneous Combo Choreography Engine.
 // Pure-time evaluation from measured rhythm pulses (data/v22_rhythm.json):
 //   - Fast BPM-locked camera cuts (1-beat & 8th-note half-beat bursts in ultra-fast bars)
@@ -327,7 +328,7 @@ export function v44RushAt(data, time) {
   if (!cut || t >= cut.end) return null;
   const age = Math.max(0, time - cut.start);
   const filter = cut.filter === 'duo-invert' && age > 6 / FPS ? 'bleach' : cut.filter;
-  return { ...cut, filter, age, duration: Math.max(1 / FPS, cut.end - cut.start) };
+  return rushForRoom(data,time,{ ...cut, filter, age, duration: Math.max(1 / FPS, cut.end - cut.start) });
 }
 
 export function isRushPaper(data, time) {
@@ -642,6 +643,8 @@ function drawChromaticPunch(c, resources, width, height, power, side) {
 export function drawV44Rush(c, t, data, w, h, resources = null) {
   if (!data.v44) return;
   const cut = v44RushAt(data, t);
+  const room = contextAt(data,t);
+  if(room && (room.star||room.still||!cut))return;
   const pulse = glitchPulseAt(data, t);
   const burst = PASSAGES[pulse?.windowId]?.some(([from, to]) => t >= from && t < to);
   const accent = burst && pulse && pulse.tier >= (t < 209.98 ? 3 : 2) && pulse.age < 0.13;
@@ -657,7 +660,7 @@ export function drawV44Rush(c, t, data, w, h, resources = null) {
   };
   const paper = cut?.sketch === 'paper-ink' || cut?.insert === 'eye-ink' || cut?.insert === 'hand-ink';
   const unit = w / WIDTH;
-  const warm = cut?.windowId === 'collapse' || cut?.windowId === 'first-impact' || cut?.windowId === 'burning-city';
+  const warm = room ? room.hot : cut?.windowId === 'collapse' || cut?.windowId === 'first-impact' || cut?.windowId === 'burning-city';
 
   // 1. Crisp Red-Cyan Chromatic Aberration Punch on beat entry
   if (fx.chroma > 0 && age < 0.12 && !paper) {

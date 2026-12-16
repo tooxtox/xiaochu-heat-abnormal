@@ -1,77 +1,13 @@
 import * as T from 'three';
+import { strikes, onset } from './v45_release.mjs';
+export { strikes } from './v45_release.mjs';
+import { radiation, surgeAt } from './v45_radiation.mjs';
 import { DIVE_START, IMPACT_BEAT } from './v25_impact.mjs';
 
 const smooth = T.MathUtils.smoothstep;
 const V = T.Vector3;
 const tau = 2 * Math.PI;
 const radii = { 10: 9.2, 14: 7.3, 20: 6.4, 24: 13, 25: 10, 26: 8, 27: 11, 29: 13.7, 31: 17, 32: 12 };
-
-// Travel starts before contact. All structural animation and lighting use the same contact times.
-// Seconds on the song clock, world contact point, affected structure, radius of the damage.
-export const strikes = {
-  10: [
-    [63.462875, -20, 10, -33, 'tower', 9],
-    [64.597875, 20, 7, -23, 'tower', 8],
-    [65.564875, 3.87, 1, -18, 'rail', 4],
-    [66.470875, -3.87, 1, -12, 'rail', 4],
-  ],
-  14: [
-    [86.34, -3.87, 1, -24, 'rail', 4],
-    [87.302875, 3.87, 1, -18, 'rail', 5],
-    [88.94, -3.87, 1, -12, 'rail', 4],
-  ],
-  20: [
-    [129.16, -3.13, 1, -27, 'rail', 4],
-    [130.144875, -10.87, 1, -21, 'rail', 5],
-    [131.243875, -3.13, 1, -15, 'rail', 5],
-    [132.31, -10.87, 1, -9, 'rail', 4],
-  ],
-  24: [
-    [195.1, 18, 9, -27, 'tower', 10],
-    [196.36, -18, 10, -37, 'tower', 10],
-    [197.64, 6, 6, -18, 'truss', 6],
-    [198.53, -2, 6, -6, 'truss', 5],
-  ],
-  25: [
-    [200.25, 13, 4, -22, 'window', 6],
-    [201.43, -13, 5, -18, 'window', 6],
-    [202.65, 13, 4, -10, 'window', 7],
-    [203.7, -13, 5, -6, 'window', 6],
-  ],
-  26: [
-    [205.61, -19, 7, -20, 'tower', 10],
-    [206.69, 19, 6, -36, 'tower', 10],
-    [207.31, 7.87, 1, -16, 'rail', 4],
-    [208.77, -7.87, 1, -10, 'rail', 5],
-  ],
-  27: [
-    [210.43, -6, 2, -19, 'deck', 7],
-    [211.06, 6, 2, -25, 'deck', 7],
-    [211.77, 19, 6, -29, 'tower', 11],
-  ],
-  29: [
-    [215.84, 11, 13, -15, 'tower', 9],
-    [216.68, -2, 10, -33, 'tower', 11],
-    [217.89, -11, 9, -12, 'tower', 9],
-    [219.28, 4.5, 5, -19, 'catenary', 6],
-  ],
-  31: [
-    [226.12, -7, 4, -17, 'vent', 6],
-    [226.76, 7, 5, -24, 'vent', 7],
-    [227.42, -7, 5, -31, 'vent', 7],
-    [228.12, 7, 5, -38, 'vent', 8],
-    [228.87, -7, 5, -59, 'vent', 7],
-  ],
-  32: [
-    [230.14, -16, 12, -50, 'tower', 11],
-    [230.63, 16, 12, -50, 'tower', 11],
-    [IMPACT_BEAT, 0, 0.14, -38, 'ground', 27],
-  ],
-};
-const onset = {
-  10: [62.452875, 62.955875, 63.462875, 64.058875, 64.597875, 65.080875, 65.564875, 66.083875],
-  20: [128.580875, 129.158875, 129.656875, 130.144875, 130.724875, 131.243875, 131.707875, 132.308875],
-};
 
 function random(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -161,126 +97,6 @@ function eclipse(scene, uniforms) {
   root.add(core, corona, disk);
   scene.add(root);
   return { root, corona, disk };
-}
-
-// A single batch of unequal tapered rays in the plane normal to the line of sight.
-function needles(parent, uniforms, id) {
-  const coords = [],
-    params = [],
-    random01 = random(45000 + id);
-  for (let i = 0; i < 128; i++) {
-    const a = (tau * (i + random01() * 0.92)) / 128;
-    const length = 0.19 + random01() ** 2 * 2.86 + (i % 11 === 0 ? 2.2 : 0);
-    const width = 0.003 + random01() ** 3 * 0.017;
-    const seed = random01();
-    for (const [u, v] of [
-      [0, -1],
-      [0, 1],
-      [1, 1],
-      [1, 1],
-      [1, -1],
-      [0, -1],
-    ]) {
-      coords.push(u, v, 0);
-      params.push(a, length, width, seed);
-    }
-  }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(coords, 3));
-  geo.setAttribute('ray', new T.Float32BufferAttribute(params, 4));
-  const mesh = new T.Mesh(
-    geo,
-    new T.ShaderMaterial({
-      uniforms,
-      side: T.DoubleSide,
-      transparent: true,
-      forceSinglePass: true,
-      depthWrite: false,
-      blending: T.AdditiveBlending,
-      vertexShader: `attribute vec4 ray;uniform float clock,force;varying vec3 streak;
-   void main(){
-    float a=ray.x+.025*sin(clock*.83+ray.w*26.);
-    vec2 d=vec2(cos(a),sin(a));
-    float s=fract(clock*(.35+ray.w*.4)+ray.w*43.);
-    float gate=sin(3.14159*s);
-    float r=1.02+.37*s*s+position.x*ray.y*(.48+.78*force)*(.62+.54*s);
-    vec2 p=d*r+vec2(-d.y,d.x)*position.y*mix(ray.z*(1.+force),.00085,position.x);
-    streak=vec3(position.x,position.y,gate*(.25+.75*ray.w));
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,0.,1.);
-   }`,
-      fragmentShader: `varying vec3 streak;uniform vec3 white,ember;uniform float force;
-   void main(){
-     float edge=1.-abs(streak.y);
-     gl_FragColor=vec4((ember*.83+white*pow(edge,4.)*.54)*(.53+force)*streak.z*(1.-streak.x),1.);
-   }`,
-    }),
-  );
-  mesh.layers.set(1);
-  mesh.frustumCulled = false;
-  parent.add(mesh);
-}
-
-// Physical contact beam. A travelling tip reaches the structure first, then a short afterglow retreats.
-function discharge(scene, uniforms) {
-  const parts = [],
-    index = [];
-  for (let j = 0; j < 7; j++) {
-    const start = parts.length / 3;
-    for (let i = 0; i <= 52; i++) {
-      const a = start + i * 2;
-      parts.push(i / 52, -1, j, i / 52, 1, j);
-      if (i < 52) index.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
-    }
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(parts, 3));
-  g.setIndex(index);
-  const mat = new T.ShaderMaterial({
-    uniforms,
-    side: T.DoubleSide,
-    transparent: true,
-    forceSinglePass: true,
-    depthWrite: false,
-    vertexShader: `uniform vec3 source,dest;uniform float clock,travel,tail,width;varying vec3 val;
-   void main(){
-    float u=mix(tail,travel,position.x),k=position.z;
-    vec3 axis=dest-source;
-    vec3 side=normalize(cross(axis,cameraPosition-source));
-    float wave=sin(3.141593*u);
-    float track=sin(u*14.+k*3.14-clock*11.);
-    float w=width*(.58+.92*wave);
-    float noise=sin(26.*u+k*45.+clock*6.)*.26+sin(71.*u+k+clock*12.)*.15;
-    float delta=wave*(noise*(.28+k*.53)+sin(4.*u+k*2.)*k*.66);
-    float spread=(k<.5?1.:.14);
-    if(k>2.5){
-      float offset=(k==3.||k==4.?1.9:3.4);
-      delta=offset*w*wave*(track+noise*.26);
-      spread=.115;
-      if(k==5.||k==6.){
-        delta=sign(k-5.5)*w*wave*(2.32+noise*1.63);
-        spread=.08;
-      }
-    }
-    vec3 p=source+u*axis+side*(delta+w*position.y*spread);
-    if(k==3.||k==4.)p+=normalize(cross(side,axis))*wave*w*2.*cos(u*14.+k*3.14-clock*11.);
-    val=vec3(position.x,position.y,k);
-    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-   }`,
-    fragmentShader: `uniform vec3 ember,white;uniform float amp;varying vec3 val;
-   void main(){
-     float d=abs(val.y);
-     vec3 rgb=mix(ember*1.4,white*2.75,1.-smoothstep(.04,.30,d));
-     rgb=mix(rgb,vec3(.012,.001,.009),smoothstep(.47,.71,d));
-     if(val.z>2.5)rgb=val.z>4.5?ember*.94:white*1.1;
-     gl_FragColor=vec4(rgb,amp*(1.-smoothstep(.66,1.,d))*(val.z==0.?1.:.81));
-   }`,
-  });
-  const mesh = new T.Mesh(g, mat);
-  mesh.layers.set(1);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 4;
-  scene.add(mesh);
-  return mesh;
 }
 
 // An impacted mesh has its own pivot. The same time query works when scrubbing backwards.
@@ -489,37 +305,15 @@ export function blackStar(scene, style) {
     force: { value: 0 },
     white: { value: new T.Color(hot ? '#ffdfab' : '#fff4ef').multiplyScalar(1.67) },
     ember: { value: new T.Color(hot ? '#ff3707' : '#ff1638').multiplyScalar(1.85) },
-    source: { value: new V() },
-    dest: { value: new V() },
-    travel: { value: 0 },
-    tail: { value: 0 },
-    amp: { value: 0 },
-    width: { value: 0 },
   };
   const body = eclipse(scene, u);
-  needles(body.root, u, id);
-  const beam = discharge(scene, u);
-  const aperture = luminous(
-    new T.PlaneGeometry(2, 2),
-    u,
-    `
-   uniform float amp;
-   void main(){
-     vec2 p=coord*2.-1.;float r=length(p),a=atan(p.y,p.x);
-     float flare=pow(max(0.,1.-abs(p.y*15.)),4.)*(1.-abs(p.x));
-     float arc=exp(-abs(r-.56)*66.)*step(.12,fract(a*1.91-clock*1.15));
-     gl_FragColor=vec4((white*(arc+flare*2.)+ember*exp(-3.6*r))*amp,1.);
-   }`,
-  );
-  scene.add(aperture);
+  const spread = radiation(body.root, u, id);
   const blasts = strikes[id].map((e) => rupture(scene, e, u, id));
   const torch = new T.PointLight(0xff5120, 0, 26, 2);
   scene.add(torch);
-  const axis = new V(),
-    towards = new V();
   const position = body.root.position;
   scene.userData.blackStar = { position };
-  return (t, camera, metadata, hit, cue, study) => {
+  return (t, camera, metadata, hit, cue, study, ink) => {
     const impact = t - IMPACT_BEAT;
     const dive = smooth(t, DIVE_START, IMPACT_BEAT);
     let radius = radii[id];
@@ -548,7 +342,7 @@ export function blackStar(scene, style) {
     scene.userData.star = visible ? position : null;
     let drive =
       0.14 + 0.28 * hit + (onset[id] || []).reduce((a, b) => a + Math.exp(-Math.abs(t - b) * 14) * 0.51, 0);
-    beam.visible = false;
+    const weather = surgeAt(id, t, cue, ink);
     torch.intensity = 0;
     let active = null;
     for (const e of strikes[id]) {
@@ -557,16 +351,10 @@ export function blackStar(scene, style) {
       if (age >= -0.37 && age < 0.39) drive += 0.65 * Math.exp(-Math.abs(age + 0.13) * 6);
       if (age >= -0.28 && age < 0.32 && kind !== 'ground') {
         active = e;
-        u.dest.value.set(x, y, z);
-        u.travel.value = smooth(age, -0.28, -0.015);
-        u.tail.value = smooth(age, 0.105, 0.32);
-        u.amp.value = smooth(age, -0.28, -0.16) * (1 - smooth(age, 0.024, 0.31));
-        u.width.value = (hot ? 0.52 : 0.37) * (0.52 + 0.7 * u.amp.value);
-        beam.visible = true;
       }
       if (age >= -0.075 && age < 0.6) {
         torch.intensity =
-          (kind === 'ground' ? 7000 : size * size * 7) *
+          (kind === 'ground' ? 7000 : size * size * 3.3) *
           smooth(age, -0.075, 0) *
           Math.exp(-Math.max(0, age) * 5.2);
         torch.position.set(x, y + 0.76, z + 0.47);
@@ -575,21 +363,13 @@ export function blackStar(scene, style) {
     drive = Math.min(1.5, drive + (id === 32 ? dive * 0.64 : 0));
     u.force.value = drive;
     u.clock.value = t;
-    radius *= 1 - 0.023 * drive;
+    radius *= 1 - 0.045 * weather.charge + 0.045 * weather.punch - 0.02 * drive;
     body.root.scale.setScalar(radius);
     body.root.lookAt(camera.position);
     body.disk.rotation.set(1.27 + 0.071 * Math.sin(t * 0.82), -0.15, -0.29 + 0.07 * drive);
-    aperture.visible = beam.visible;
-    if (active) {
-      towards.copy(camera.position).sub(position).normalize();
-      axis.copy(u.dest.value).sub(position).projectOnPlane(towards).normalize();
-      u.source.value.copy(position).addScaledVector(axis, radius * 1.02);
-      aperture.position.copy(u.source.value).lerp(u.dest.value, Math.min(0.84, u.travel.value));
-      aperture.lookAt(position);
-      aperture.scale.setScalar((hot ? 3.8 : 2.74) * (0.36 + 0.67 * u.amp.value));
-    }
+    spread(weather, ink);
     for (const fn of blasts) fn(t, camera);
-    Object.assign(scene.userData.blackStar, { radius, drive, active: active?.[0] ?? null });
+    Object.assign(scene.userData.blackStar, { radius, drive, weather, active: active?.[0] ?? null });
   };
 }
 
@@ -597,7 +377,7 @@ export function blackStar(scene, style) {
 // Buildings and debris nearer than the photosphere remain in front of it.
 export function horizonLens(output, depthTexture) {
   const focus = new T.Vector4(),
-    pulse = new T.Vector2();
+    pulse = new T.Vector4();
   Object.assign(output.uniforms, {
     eclipse: { value: focus },
     lens: { value: pulse },
@@ -608,7 +388,7 @@ export function horizonLens(output, depthTexture) {
       'uniform sampler2D tDiffuse;',
       `uniform sampler2D tDiffuse,starDepth;
     uniform vec4 eclipse;
-    uniform vec2 lens;`,
+    uniform vec4 lens;`,
     )
     .replace(
       'gl_FragColor = texture2D( tDiffuse, vUv );',
@@ -631,6 +411,17 @@ export function horizonLens(output, depthTexture) {
         float glow=smoothstep(.22,1.,max(gl_FragColor.r,gl_FragColor.g));
         gl_FragColor.rgb*=1.-.94*hole*(1.-glow);
       }
+      // Refract the entire skyline at the moving edge, keeping foreground type sharp.
+      if(lens.z>.01 && r>1.){
+        float radius=eclipse.z+1.44*lens.y*lens.y;
+        float delta=length(d)-radius;
+        float push=exp(-abs(delta)*26.)*lens.z;
+        vec2 dir=normalize(d)/axis;
+        vec3 warped=texture2D(tDiffuse,vUv-dir*push*.024).rgb;
+        warped.r=texture2D(tDiffuse,vUv-dir*push*.033).r;
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,warped,push*.74);
+        gl_FragColor.rgb+=vec3(1.,.27+.19*lens.w,.19)*exp(-abs(delta)*195.)*lens.z*.29;
+      }
     }
   `,
     );
@@ -650,6 +441,6 @@ export function horizonLens(output, depthTexture) {
       (0.5 * camera.projectionMatrix.elements[5] * star.radius) / distance,
       distance - star.radius,
     );
-    pulse.set(star.drive, 0);
+    pulse.set(star.drive, star.weather.phase, star.weather.attack, Number(scene.userData.hot));
   };
 }

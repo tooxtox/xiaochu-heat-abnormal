@@ -19,7 +19,7 @@ const [config,features,cues,lyrics,baseShots,lyricDirection,sceneLayers,jizuraDi
 ]);
 const data={config,features,cues,lyrics,shots:baseShots,lyricDirection,sceneLayers,jizuraDirection,v38Grade:v40?null:v38Grade};
 // V38：成片收尾层（影调表 + 柔光 + 暗角 + 颗粒）。?grade=0 可关掉收尾层做对照与实测。
-data.v44=v44;data.v38=v38;data.v38GradeOff=query.get('grade')==='0';
+data.v45=v45;data.v44=v44;data.v38=v38;data.v38GradeOff=query.get('grade')==='0';
 if(v16){
  const [{applyV16Edit},cold,climax]=await Promise.all([
   import('./v16_edit.mjs'),read('./data/v16_cold_shots.json'),read('./data/v16_climax_shots.json'),

@@ -137,7 +137,7 @@ export function build(which, renderer, library) {
     scene,
     focus: style.focus,
     studies,
-    update({ t, music, camera, sceneCue, study }, metadata) {
+    update({ t, music, camera, sceneCue, study, cityInk }, metadata) {
       const hit = music.onset || 0;
       pulse.intensity = (id === 28 ? 83 : id === 2 ? 0 : style.hot ? 11 : 3) * (1 + hit * 0.47);
       if (id === 2) shell.position.z = corridorPhase(t, sceneCue) * 24;
@@ -153,7 +153,7 @@ export function build(which, renderer, library) {
         });
         pulse.intensity *= fade;
       }
-      if (star) star(t, camera, metadata, hit, sceneCue, study);
+      if (star) star(t, camera, metadata, hit, sceneCue, study, cityInk);
       if (id === 32) {
         const age = t - IMPACT_BEAT;
         pulse.position.set(0, 2, -38);

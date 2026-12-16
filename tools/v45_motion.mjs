@@ -73,9 +73,10 @@ try {
   for (const sample of loop.repeat) assert.equal(sample.peak, 0);
   for (const row of loop.across) assert(row[1] > 0 && row[1] < 1.5 * Math.max(row[0], row[2]));
   if (!process.argv.includes('--check')) {
-    const sequences = process.argv.includes('--star')
+    const field = process.argv.includes('--eclipse');
+    const sequences = field || process.argv.includes('--star')
       ? {
-          'black-star': [
+          [field ? 'eclipse' : 'black-star']: [
             [62.8, 4],
             [86.8, 1],
             [129.5, 2],

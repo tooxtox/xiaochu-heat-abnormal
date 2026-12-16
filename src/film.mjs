@@ -1,3 +1,4 @@
+import {contextAt,landscape} from './v45_edit.mjs';
 // Pure, seekable Canvas 2D film. All scene motion is evaluated from song time.
 import {architecture,ruinedWorld,spaceBody,eyeInsert,handInsert,citySky,citySkyline} from './cinema.mjs';
 import {drawCharacter} from './character.mjs';
@@ -729,6 +730,9 @@ function renderBaseFrame(c,t,resources,data,width=W,height=H){
   if(data.v37&&montage.endsWith('-city')) resources.lineFlashStar=resources.frontSpace.star;
   paintLyricBack(c,resources);
  }
+ else if(landscape(data,t,shot)&&resources.frontSpace?.(c,'city',t,shot,music,s)){
+  paintLyricBack(c,resources);
+ }
  else if(rush?.insert&&drawV44MicroInsert(c,t,resources,data,s,shot,music,rush)){
   paintLyricBack(c,resources);
  }
@@ -946,15 +950,17 @@ export function renderFrame(c,t,resources,data,width=W,height=H){
  const followsFinale=resources.finaleReadingAt?.(t);
  const montage=montageAt(data,shot,t);
  const paper=isPaperMontage(montage);
- const lineFlash=lineArtFlashAge(data,shot,t);
+ const room=contextAt(data,t);
+ const lineFlash=room?.star?null:lineArtFlashAge(data,shot,t);
  const pulse=resources.beatGlitch&&glitchToggle.enabled
   ? glitchPulseAt(data,t,finaleVisual(data,t,shot)??sceneAt(t,data).id)
   : null;
  const beatGlitch=pulse&&v24GlitchAt(data,t,pulse);
  function damagePicture(){
+  if(room?.still || room?.star || (room && (montage||isRushPaper(data,t))))return;
   if(!paper){
-   applyGlitch(c,t,data,resources,width,height);
-   if(beatGlitch)resources.beatGlitch(c,t,resources,width,height,beatGlitch);
+   if(!room||room.hot)applyGlitch(c,t,data,resources,width,height);
+   if(beatGlitch&&(!room||pulse.tier>=3))resources.beatGlitch(c,t,resources,width,height,beatGlitch);
   }
  }
  function impactExposure(){
@@ -986,7 +992,7 @@ export function renderFrame(c,t,resources,data,width=W,height=H){
   const rushPaper=isRushPaper(data,t);
   const sketchActive=Boolean(rush?.sketch&&!montage);
   damagePicture();
-  if(!paper&&!rushPaper)resources.firstImpact?.(c,t,resources,data,width,height);
+  if(!paper&&!rushPaper&&!room?.star)resources.firstImpact?.(c,t,resources,data,width,height);
   if(followsFinale)impactExposure();
   if(sketchActive)applySketchFrame(c,resources,width,height,rush.sketch,rush.age,rush.level);
   flashLineArt();

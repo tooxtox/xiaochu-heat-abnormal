@@ -99,6 +99,26 @@ function buildLut(spec) {
 
 // Scene-matched cinematic looks: cohesive, vibrant where intended, never muddy grey.
 const PRESETS = {
+  polar: {
+    sat:.78, contrast:.11, lift:.018, gamma:1.045, gain:.98,
+    shadow:[-5,0,9],highlight:[-4,2,7],redBoost:.14,cyanBoost:.08,
+    bloom:.033,bloomTint:'#cedfff',vignette:.18,grain:.025,
+  },
+  eclipse: {
+    sat:.89,contrast:.135,lift:.016,gamma:1.045,gain:.96,
+    shadow:[-5,1,9],highlight:[3,1,4],redBoost:.12,cyanBoost:.052,
+    bloom:.028,bloomTint:'#f9d5da',vignette:.17,grain:.023,
+  },
+  cinder: {
+    sat:.92,contrast:.13,lift:.018,gamma:1.055,gain:.966,
+    shadow:[0,-3,4],highlight:[9,1,-8],redBoost:.068,cyanBoost:.035,
+    bloom:.039,bloomTint:'#ffad64',vignette:.2,grain:.027,
+  },
+  aftermath: {
+    sat:.64,contrast:.08,lift:.022,gamma:1.045,gain:.95,
+    shadow:[-3,2,6],highlight:[-3,3,6],redBoost:.025,cyanBoost:.076,
+    bloom:.026,bloomTint:'#c8ddec',vignette:.21,grain:.022,
+  },
   frost: {
     sat: 0.82, contrast: 0.13, lift: 0.012, gamma: 1.055, gain: 0.975,
     shadow: [-5, 1, 8], highlight: [-4, 2, 6], redBoost: 0.05, cyanBoost: 0.055,
@@ -169,7 +189,7 @@ const PRESETS = {
 
 function selectBasePreset(t, data) {
   if (globalThis.__space?.gradeFor) {
-    const cue = data.v40Stages?.find(s => t >= s.start && t < s.end);
+    const cue = data.v40Stages?.find(s => t + 1e-8 >= s.start && t + 1e-8 < s.end);
     if (cue) return PRESETS[globalThis.__space.gradeFor(cue.room)];
   }
   const scenes = data.cues?.scenes || [];
@@ -287,7 +307,7 @@ export function finishApocalypse(c, t, data, resources, width, height, flags = {
   if (data.v38GradeOff) return;
 
   const basePreset = selectBasePreset(t, data);
-  const filterOverride = flags.filterLook && PRESETS[flags.filterLook] ? PRESETS[flags.filterLook] : null;
+  const filterOverride = !data.v45 && flags.filterLook && PRESETS[flags.filterLook] ? PRESETS[flags.filterLook] : null;
   const preset = filterOverride || basePreset;
 
   // Preserve clean white paper & flash frames; allow BPM filter LUTs to tint dark
@@ -327,7 +347,7 @@ export function finishApocalypse(c, t, data, resources, width, height, flags = {
     : flags.sketch ? preset.bloom * 0.42
     : flags.charInk ? preset.bloom * 0.55
     : preset.bloom;
-  if (bloomStrength > 0) {
+  if (bloomStrength > 0 && !(data.v45 && bloomStrength < .045)) {
     applySoftBloom(c, resources, width, height, bloomStrength, preset.bloomTint);
   }
 

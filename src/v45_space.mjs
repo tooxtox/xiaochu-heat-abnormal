@@ -14,6 +14,7 @@ import { inkPass } from './v45_npr.mjs';
 import { createDofPass, updateDofPass } from './v44_dof.mjs';
 
 const clamp = THREE.MathUtils.clamp;
+const smoothProgress = (t,cue) => THREE.MathUtils.smoothstep(t,cue.start,cue.end);
 export async function drawV45SpaceFactory(rooms) {
   const params = new URLSearchParams(location.search);
   const debug = { dof: params.get('dof') !== '0', post: params.get('post') !== '0' };
@@ -128,8 +129,6 @@ export async function drawV45SpaceFactory(rooms) {
     }
     if (which !== 'corridor' && rooms[which]) return rooms[which]();
     return ({ t, shot, camera, sceneCue }) => {
-      const p = clamp((t - shot.start) / (shot.end - shot.start), 0, 1),
-        sign = shot.id % 2 ? 1 : -1;
       if (which === 'corridor') {
         const a = corridorPhase(t, sceneCue) * Math.PI * 2;
         camera.position.set(0.46 * Math.sin(a), 1.68 + 0.058 * Math.sin(2 * a), 9);
@@ -137,8 +136,9 @@ export async function drawV45SpaceFactory(rooms) {
         camera.fov = 56;
         camera.updateProjectionMatrix();
       } else if (which === 'star') {
-        const sweep = (p - 0.5) * sign;
-        camera.position.set(5.3 + sweep * 7 + Math.sin(t * 0.31) * 2, 2.2 + sweep * 2.5, 12 - p * 7);
+        // Continue across the observation platform through the rapid cuts.
+        const sweep = .57*Math.sin((t-sceneCue.start)*.89-.62);
+        camera.position.set(5.3 + sweep * 7 + Math.sin(t * 0.31) * 2, 2.2 + sweep * 2.5, 12 - 7 * smoothProgress(t,sceneCue));
         camera.lookAt(-2.3 + sweep * 3, 3, -41);
       } else throw Error(which);
       return { userData: {} };
@@ -209,8 +209,11 @@ export async function drawV45SpaceFactory(rooms) {
         const { color, dir, strength } = scene.userData.shaft;
         ink.uniforms.beam.value.set(color).multiplyScalar(strength);
         ink.uniforms.direction.value = dir;
+        ink.updateField(scene, camera);
       }
-      bloom.strength = scene.userData.hot ? 0.245 : 0.14;
+      bloom.strength = scene.userData.blackStar
+        ? .106 + .091 * scene.userData.blackStar.weather.attack
+        : scene.userData.hot ? .213 : .124;
       renderPass.scene = scene;
       gtao.scene = scene;
       depthCamera.copy(camera, false);
@@ -258,7 +261,15 @@ export async function drawV45SpaceFactory(rooms) {
     c.drawImage(canvas, 0, 0, 1920, 1080);
     return true;
   }
-  draw.gradeFor = (room) => (design(roomId(room)).hot ? 'combustion' : 'frost');
+  draw.gradeFor = (room) => {
+    const id=roomId(room);
+    if(id===15)return 'memory';
+    if(id===33||id===34)return 'aftermath';
+    if([10,14,20,26].includes(id))return 'eclipse';
+    if([24,25,27,29,31,32].includes(id))return 'cinder';
+    if([2,13,16,19,21,22,23,'relay'].includes(id))return 'polar';
+    return design(id).hot?'combustion':'frost';
+  };
   draw.prepare = prepare;
   return draw;
 }
