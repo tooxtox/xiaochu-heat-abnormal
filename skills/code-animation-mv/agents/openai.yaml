@@ -1,0 +1,4 @@
+interface:
+  display_name: "代码动画 MV 制作"
+  short_description: "制作与迭代 2D/3D 音乐动画，处理节拍、遮挡、特效还原与成片交付"
+  default_prompt: "使用 $code-animation-mv 检查现有音乐动画工程，按我的要求修改指定镜头，保留其他内容并验证结果。"
