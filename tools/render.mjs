@@ -45,8 +45,8 @@ if (!Number.isFinite(options['chunk-duration']) || options['chunk-duration'] < 0
 if (![options.width, options.height, options.fps].every(n => Number.isFinite(n) && n > 0) || !Number.isInteger(options.width) || !Number.isInteger(options.height) || options.width % 2 || options.height % 2 || options.fps > 120 || options.start < 0 || !Number.isFinite(options.start)) throw new Error('Use positive even dimensions, fps <=120, and start >=0.');
 if (!options.jizura && !options['self-test'] && !process.argv.includes('--engine') && !options.lyrics && !options['lyric-direction'] && !editions.some(n => options[`v${n}`])) options[`v${currentEdition}`] = true;
 const edition = editions.find(n => options[`v${n}`]);
-// V45 WebGL remains GPU-accelerated. Canvas compositing requires a stable CPU raster path.
-if (edition === 45) options['cpu-2d'] = true;
+// V45/V46 WebGL remains GPU-accelerated. Canvas compositing requires a stable CPU raster path.
+if (edition >= 45) options['cpu-2d'] = true;
 if (edition) options.jizura = true;
 if (options.jizura) {
   if (options.lyrics || options['lyric-direction']) throw new Error('--jizura uses the project lyric data; custom lyric inputs are not supported.');
@@ -70,7 +70,7 @@ function command(executable, args) {
 function probe(file) { return JSON.parse(command('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file])); }
 const nvencTimescales = options.nvenc ? [
   ...(/^\s*-movie_timescale\s/m.test(command('ffmpeg',['-hide_banner','-h','muxer=mp4'])) ? ['-movie_timescale','60000'] : []),
-  '-video_track_timescale',edition === 45 ? '60000' : '15360',
+  '-video_track_timescale',edition >= 45 ? '60000' : '15360',
 ] : [];
 async function readJSON(file, fallback) {
   try { return JSON.parse(await readFile(path.resolve(options.root, file), 'utf8')); }
@@ -119,9 +119,11 @@ if (edition) {
     const entries = await readdir(path.join(options.root, folder), { withFileTypes: true });
     for (const entry of entries) if (entry.isFile() && (folder !== 'data' || entry.name.endsWith('.json'))) files.push(`${folder}/${entry.name}`);
   }
-  if (edition === 45) {
+  if (edition >= 45) {
     files.push('assets/model-manifest.json','tools/v45_frames.mjs','tools/serve.mjs');
-    for (const folder of ['assets/models', 'assets/textures']) {
+    const folders = edition >= 46 ? ['assets/models', 'assets/textures', 'assets/v46'] : ['assets/models', 'assets/textures'];
+    if (edition >= 49) folders.push('assets/v49');
+    for (const folder of folders) {
       const names = await readdir(path.join(options.root, folder), { recursive: true });
       for (const name of names) if (/\.(glb|ktx2|png)$/.test(name)) files.push(path.join(folder, name));
     }
@@ -146,7 +148,7 @@ if (options['chunk-duration'] > 0 && count > Math.max(1, Math.floor(options['chu
   try {
     const chunkCount=Math.ceil(count/chunkFrames);let nextChunk=0;
     // Two 1080p browser workers can occupy 4+ GiB of RAM. Leave space for the OS.
-    const adaptive = autoJobs && edition === 45 && options.gpu && options.nvenc && chunkCount > 1;
+    const adaptive = autoJobs && edition >= 45 && options.gpu && options.nvenc && chunkCount > 1;
     if (adaptive) {
       const free = Math.floor(freemem()/1048576);
       const cores = availableParallelism();
@@ -276,7 +278,7 @@ try {
     };
   } else {
     const { chromium } = dependency('playwright');
-    const pipe = edition===45 ? framePipe(options.width,options.height) : null;
+    const pipe = edition>=45 ? framePipe(options.width,options.height) : null;
     const service = await startServer(options.root,0,'127.0.0.1',pipe);
     const browserPath = options.browser || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
     const browser = await chromium.launch({
@@ -285,7 +287,7 @@ try {
       ...(options.gpu ? { args: ['--enable-gpu', options['cpu-2d'] ? '--disable-accelerated-2d-canvas' : '--enable-accelerated-2d-canvas',
         ...(options.angle && process.platform === 'win32' ? ['--force-high-performance-gpu'] : []),
         ...(options.angle ? [`--use-angle=${options.angle}`] : []),
-      ] } : edition===45 ? { args: ['--disable-accelerated-2d-canvas'] } : {}),
+      ] } : edition>=45 ? { args: ['--disable-accelerated-2d-canvas'] } : {}),
     });
     cleanup = async () => { await browser.close(); await new Promise(resolve => service.server.close(resolve)); };
     const page = await browser.newPage({ viewport: { width: options.width, height: options.height }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
@@ -336,7 +338,7 @@ try {
   const warm = async time => {
     if (options.engine !== 'browser') return;
     // Chrome can switch raster paths on the fifth canvas readback in a fresh V17 worker.
-    const reads = edition===45 ? (time===options.start?1:0) : edition >= 17 ? 6 : edition === 16 ? 3 : 1;
+    const reads = edition>=45 ? 1 : edition >= 17 ? 6 : edition === 16 ? 3 : 1;
     for (let i = 0; i < reads; i++) await renderer(time);
   };
   await warm(options.start);
@@ -352,13 +354,13 @@ try {
   qa.checks.firstFrameRetention = { passed: hash(first.buffer) === firstHash, beforeSha256: firstHash, afterSha256: hash(first.buffer) };
   if (!qa.checks.firstFrameRetention.passed) throw new Error('Held first-frame pixels changed after later QA renders.');
   if (!qa.checks.determinism.passed) throw new Error('Same-time rendering produced different pixels. Remove wall-clock/random state.');
-  if (edition===45) qa.frameTransport='rgba-loopback';
-  const input = options.engine === 'native' || edition===45 ? ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${options.width}x${options.height}`, '-framerate', String(options.fps)] : ['-f', 'image2pipe', '-vcodec', 'png', '-framerate', String(options.fps)];
+  if (edition>=45) qa.frameTransport='rgba-loopback';
+  const input = options.engine === 'native' || edition>=45 ? ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${options.width}x${options.height}`, '-framerate', String(options.fps)] : ['-f', 'image2pipe', '-vcodec', 'png', '-framerate', String(options.fps)];
   const args = ['-hide_banner', '-loglevel', 'warning', '-nostdin', '-y', ...input, '-i', 'pipe:0'];
   if (withAudio) args.push('-ss', String(options.start), '-i', audioPath);
   args.push('-map', '0:v:0');
   if (withAudio) args.push('-map', '1:a:0', '-c:a', 'aac', '-b:a', '320k');
-  if (edition === 45) {
+  if (edition >= 45) {
     args.push('-vf','scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
       '-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709');
   }

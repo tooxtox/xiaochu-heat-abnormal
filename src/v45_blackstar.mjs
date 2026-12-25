@@ -1,14 +1,13 @@
 import * as T from 'three';
 import { strikes, onset } from './v45_release.mjs';
 export { strikes } from './v45_release.mjs';
-import { radiation, surgeAt } from './v45_radiation.mjs';
+import { createDischarge } from './v45_radiation.mjs';
+import { skies, streamers } from './v45_orbits.mjs';
 import { DIVE_START, IMPACT_BEAT } from './v25_impact.mjs';
 
 const smooth = T.MathUtils.smoothstep;
 const V = T.Vector3;
 const tau = 2 * Math.PI;
-const radii = { 10: 9.2, 14: 7.3, 20: 6.4, 24: 13, 25: 10, 26: 8, 27: 11, 29: 13.7, 31: 17, 32: 12 };
-
 function random(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
@@ -44,15 +43,20 @@ function luminous(geo, uniforms, fragment) {
 function eclipse(scene, uniforms) {
   const root = new T.Group();
   const core = new T.Mesh(
-    new T.SphereGeometry(1, 80, 48),
+    new T.SphereGeometry(1, 128, 80),
     new T.ShaderMaterial({
       uniforms,
       vertexShader: `varying vec3 norm,eye;void main(){
  vec4 m=modelViewMatrix*vec4(position,1.);norm=normalMatrix*normal;eye=-m.xyz;gl_Position=projectionMatrix*m;}`,
-      fragmentShader: `varying vec3 norm,eye;uniform vec3 ember;uniform float force;
+      fragmentShader: `varying vec3 norm,eye;uniform vec3 ember;uniform float force,clock;
  void main(){float facing=max(0.,dot(normalize(norm),normalize(eye)));
  float rim=exp(-facing*9.);
- gl_FragColor=vec4(vec3(.0007,.00022,.0017)+ember*rim*(.37+force*.2),1.);}`,
+ vec3 unit=normalize(norm);
+ float a=atan(unit.y,unit.x)+clock*.143;
+ float roll=sin(11.*a+19.*facing+1.5*sin(a*6.+clock*.36));
+ float dusk=pow(1.-facing,1.8)*(.64+.36*roll);
+ float seam=exp(-abs(facing-.39-.034*sin(a*3.+clock*.14)-.02*roll)*145.);
+ gl_FragColor=vec4(vec3(.001,.00036,.0023)+ember*(rim*(.36+force*.14)+.018*dusk+.008*seam),1.);}`,
     }),
   );
   const corona = luminous(
@@ -74,7 +78,7 @@ function eclipse(scene, uniforms) {
    float filament=pow(fb,3.)*5.5*exp(-d*3.7);
    vec3 col=ember*(fall*(.55+filament+force*.66)+.12*exp(-d*2.5))+
        white*(cusp*(.65+fb*1.1)+exp(-d*38.)*.52);
-   gl_FragColor=vec4(col*(.75+.55*pulse),1.);
+   gl_FragColor=vec4(col*(.56+.32*pulse),1.);
  }`,
   );
   const disk = luminous(
@@ -95,6 +99,7 @@ function eclipse(scene, uniforms) {
  }`,
   );
   root.add(core, corona, disk);
+  streamers(root, uniforms);
   scene.add(root);
   return { root, corona, disk };
 }
@@ -142,6 +147,11 @@ export function bindDamage(id, placements, scene, batchOne, updates) {
       pivot.position.y +=
         Math.sin(u * Math.PI) * (bridge ? 0.24 : 0.46) - (tower ? 7.6 : bridge ? 9 : 1.48) * collapse;
       pivot.position.z += (tower ? 1.86 : 1.32) * u;
+      if (id === 32) {
+        const swallowed = smooth(t, time + 0.09, IMPACT_BEAT + 0.27);
+        pivot.position.lerp(new V(0, 23, -87), swallowed * swallowed);
+        pivot.rotation.z -= side * swallowed;
+      }
     });
   }
   if (pending.length)
@@ -154,19 +164,18 @@ export function bindDamage(id, placements, scene, batchOne, updates) {
 // a gravity arc. The leading front overtakes the slower, heavier fragments.
 function rupture(scene, event, uniforms, id) {
   const [time, x, y, z, kind, size] = event;
-  const ground = kind === 'ground',
-    rand = random(Math.round(time * 1000));
+  const rand = random(Math.round(time * 1000));
   const vertices = [],
     flight = [],
     spin = [],
     tints = [];
-  const count = ground ? 445 : 154;
+  const count = 154;
   for (let j = 0; j < count; j++) {
     const a = tau * rand(),
-      speed = (0.42 + 0.82 * rand()) * size * (ground ? 2.6 : 1.32);
+      speed = (0.42 + 0.82 * rand()) * size * 1.32;
     const vel = [
       Math.cos(a) * speed,
-      (rand() * 0.94 + 0.29) * size * (ground ? 2.5 : 1.46),
+      (rand() * 0.94 + 0.29) * size * 1.46,
       Math.sin(a) * speed + size * 0.23,
     ];
     const delay = rand() * 0.095;
@@ -267,7 +276,7 @@ function rupture(scene, event, uniforms, id) {
  uniform float age;
  void main(){
    vec2 p=coord*2.-1.;float a=atan(p.y,p.x),r=length(p);
-   float t=min(1.,age*${ground ? '3.9' : '1.95'});
+   float t=min(1.,age*1.95);
    if(r>t)discard;
    float a1=(a+3.142)*3.1831+.16*n(r*36.+floor(a*3.));
    float cut=abs(fract(a1)-.5)*r;
@@ -288,7 +297,7 @@ function rupture(scene, event, uniforms, id) {
     front.visible = age >= 0 && age < 0.58;
     // Never project a detached floor mark across the water or a falling span.
     cracks.visible =
-      (ground || kind === 'rail' || kind === 'truss' || kind === 'deck') &&
+      (kind === 'rail' || kind === 'truss' || kind === 'deck') &&
       age >= 0 &&
       age < (kind === 'deck' ? 0.19 : 3.5);
     if (!front.visible) return;
@@ -299,7 +308,7 @@ function rupture(scene, event, uniforms, id) {
 
 export function blackStar(scene, style) {
   const { id, hot } = style;
-  if (!strikes[id]) return null;
+  if (!skies[id]) return null;
   const u = {
     clock: { value: 0 },
     force: { value: 0 },
@@ -307,45 +316,43 @@ export function blackStar(scene, style) {
     ember: { value: new T.Color(hot ? '#ff3707' : '#ff1638').multiplyScalar(1.85) },
   };
   const body = eclipse(scene, u);
-  const spread = radiation(body.root, u, id);
-  const blasts = strikes[id].map((e) => rupture(scene, e, u, id));
+  const discharge = createDischarge(scene, skies[id][3]);
+  const events = strikes[id] ?? [];
+  const blasts = events.filter((e) => e[4] !== 'ground').map((e) => rupture(scene, e, u, id));
+  if (id === 33) {
+    u.ember.value.set('#6d85ad').multiplyScalar(0.46);
+    u.white.value.set('#acbfd9').multiplyScalar(0.74);
+  }
   const torch = new T.PointLight(0xff5120, 0, 26, 2);
   scene.add(torch);
   const position = body.root.position;
   scene.userData.blackStar = { position };
   return (t, camera, metadata, hit, cue, study, ink) => {
-    const impact = t - IMPACT_BEAT;
-    const dive = smooth(t, DIVE_START, IMPACT_BEAT);
-    let radius = radii[id];
-    if (id === 10) position.set(1.65, 11.6, -47);
-    else if (id === 14) position.set(10, 17, -66);
-    else if (id === 32) {
-      const f = Math.pow(T.MathUtils.clamp((t - DIVE_START) / (IMPACT_BEAT - DIVE_START), 0, 1), 1.7);
-      radius = 12.6 - 5.5 * f;
-      position.set(-13 * (1 - f), radius + 25 * (1 - f), -38 - 39 * (1 - f));
-      radius *= Math.max(0.012, 1 - Math.max(0, impact) * 7.5);
-      // Keep contact and the pressure front in frame on the low, final cut.
-      if (!study) camera.lookAt(position.x * 0.66, position.y * 0.71 + 2.6 - 3.4 * dive, position.z);
+    const [x, y, z, r] = skies[id];
+    const tide = smooth(t, DIVE_START, IMPACT_BEAT + 0.32);
+    const advance = smooth(t, cue.start, cue.end);
+    let radius = r * (1 + 0.07 * advance);
+    position.set(x, y, z);
+    if (id === 31) radius = r + 4 * advance;
+    if (id === 32) radius = r + 20 * tide;
+    if (id === 33) position.y += 6 * advance;
+    scene.userData.star = position;
+    // Follow the lower limb rather than following a projectile. Keep the original
+    // camera baseline and shot rhythm, lifting the gaze only where the skyline needs air.
+    if (!study && id !== 32) {
+      const sight = position.clone().project(camera);
+      const limit = id === 33 ? 1.2 : 0.37;
+      const excess = Math.max(0, sight.y - limit);
+      const tangent = Math.tan((camera.fov * Math.PI) / 360);
+      const lift = Math.atan(sight.y * tangent) - Math.atan((sight.y - excess) * tangent);
+      camera.rotateX(lift);
       camera.updateMatrixWorld();
-    } else {
-      position.copy(metadata.star);
-      if (id === 31) radius = 16.4 + (3.88 * (t - cue.start)) / (cue.end - cue.start) + 0.46 * hit;
-      if (id === 20) position.y += 3.2;
-      if (id === 24) position.y += 5.5;
-      if (id === 25) position.y += 4;
-      if (id === 31) position.x += 6;
-      if (id === 27) position.y += 3;
-      if (id === 29) position.x += 9;
     }
-    const visible = id !== 32 || impact < 0.132;
-    body.root.visible = visible;
-    scene.userData.star = visible ? position : null;
     let drive =
       0.14 + 0.28 * hit + (onset[id] || []).reduce((a, b) => a + Math.exp(-Math.abs(t - b) * 14) * 0.51, 0);
-    const weather = surgeAt(id, t, cue, ink);
     torch.intensity = 0;
     let active = null;
-    for (const e of strikes[id]) {
+    for (const e of events) {
       const [time, x, y, z, kind, size] = e,
         age = t - time;
       if (age >= -0.37 && age < 0.39) drive += 0.65 * Math.exp(-Math.abs(age + 0.13) * 6);
@@ -354,20 +361,26 @@ export function blackStar(scene, style) {
       }
       if (age >= -0.075 && age < 0.6) {
         torch.intensity =
-          (kind === 'ground' ? 7000 : size * size * 3.3) *
+          (kind === 'ground' ? 0 : size * size * 3.3) *
           smooth(age, -0.075, 0) *
           Math.exp(-Math.max(0, age) * 5.2);
         torch.position.set(x, y + 0.76, z + 0.47);
       }
     }
-    drive = Math.min(1.5, drive + (id === 32 ? dive * 0.64 : 0));
+    drive = Math.min(1.5, drive + (id === 32 ? tide * 0.64 : 0));
     u.force.value = drive;
     u.clock.value = t;
-    radius *= 1 - 0.045 * weather.charge + 0.045 * weather.punch - 0.02 * drive;
+    if (id !== 32) radius *= 1 + 0.004 * Math.sin(t * 1.08);
+    const weather = discharge(ink, camera, position, radius);
     body.root.scale.setScalar(radius);
     body.root.lookAt(camera.position);
-    body.disk.rotation.set(1.27 + 0.071 * Math.sin(t * 0.82), -0.15, -0.29 + 0.07 * drive);
-    spread(weather, ink);
+    body.disk.rotation.set(1.33 + 0.091 * Math.sin(t * 0.82), -0.15, -0.29 + 0.07 * drive);
+    body.corona.rotation.z = 0.054 * t;
+    // Perspective enlarges the silhouette of a sphere relative to its equatorial plane.
+    // Tangency keeps the corona on the visible edge as the angle subtended by the star grows.
+    const angular = radius / Math.max(radius * 1.01, position.distanceTo(camera.position));
+    body.corona.scale.setScalar(1 / Math.sqrt(1 - angular * angular));
+    body.disk.scale.setScalar(1 + 0.38 * angular * angular);
     for (const fn of blasts) fn(t, camera);
     Object.assign(scene.userData.blackStar, { radius, drive, weather, active: active?.[0] ?? null });
   };
@@ -377,10 +390,10 @@ export function blackStar(scene, style) {
 // Buildings and debris nearer than the photosphere remain in front of it.
 export function horizonLens(output, depthTexture) {
   const focus = new T.Vector4(),
-    pulse = new T.Vector4();
+    pulse = { value: 0 };
   Object.assign(output.uniforms, {
     eclipse: { value: focus },
-    lens: { value: pulse },
+    lens: pulse,
     starDepth: { value: depthTexture },
   });
   output.material.fragmentShader = output.material.fragmentShader
@@ -388,7 +401,7 @@ export function horizonLens(output, depthTexture) {
       'uniform sampler2D tDiffuse;',
       `uniform sampler2D tDiffuse,starDepth;
     uniform vec4 eclipse;
-    uniform vec4 lens;`,
+    uniform float lens;`,
     )
     .replace(
       'gl_FragColor = texture2D( tDiffuse, vUv );',
@@ -403,7 +416,7 @@ export function horizonLens(output, depthTexture) {
         float pass=smoothstep(eclipse.w*.93,eclipse.w,z);
         float w=smoothstep(1.,1.22,r)*(1.-smoothstep(1.22,2.1,r))*pass;
         if(w>.0001){
-          vec2 bend=(d*.083+vec2(d.y,-d.x)*.073)*(1.+lens.x)*w/axis;
+          vec2 bend=(d*.062+vec2(d.y,-d.x)*.048)*(1.+.41*lens)*w/axis;
           gl_FragColor.rgb=mix(gl_FragColor.rgb,texture2D(tDiffuse,vUv-bend).rgb,.79);
           gl_FragColor.r=mix(gl_FragColor.r,texture2D(tDiffuse,vUv-bend*1.15).r,.62*w);
         }
@@ -411,17 +424,7 @@ export function horizonLens(output, depthTexture) {
         float glow=smoothstep(.22,1.,max(gl_FragColor.r,gl_FragColor.g));
         gl_FragColor.rgb*=1.-.94*hole*(1.-glow);
       }
-      // Refract the entire skyline at the moving edge, keeping foreground type sharp.
-      if(lens.z>.01 && r>1.){
-        float radius=eclipse.z+1.44*lens.y*lens.y;
-        float delta=length(d)-radius;
-        float push=exp(-abs(delta)*26.)*lens.z;
-        vec2 dir=normalize(d)/axis;
-        vec3 warped=texture2D(tDiffuse,vUv-dir*push*.024).rgb;
-        warped.r=texture2D(tDiffuse,vUv-dir*push*.033).r;
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,warped,push*.74);
-        gl_FragColor.rgb+=vec3(1.,.27+.19*lens.w,.19)*exp(-abs(delta)*195.)*lens.z*.29;
-      }
+
     }
   `,
     );
@@ -441,6 +444,6 @@ export function horizonLens(output, depthTexture) {
       (0.5 * camera.projectionMatrix.elements[5] * star.radius) / distance,
       distance - star.radius,
     );
-    pulse.set(star.drive, star.weather.phase, star.weather.attack, Number(scene.userData.hot));
+    pulse.value = star.drive;
   };
 }

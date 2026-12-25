@@ -99,6 +99,58 @@ function buildLut(spec) {
 
 // Scene-matched cinematic looks: cohesive, vibrant where intended, never muddy grey.
 const PRESETS = {
+  // V47 熱異常 (Official Artwork × 25-ji Nightcord de. 2DMV) disciplined film-grade palettes
+  'v47-nocturne': {
+    sat: 0.72, contrast: 0.16, lift: 0.012, gamma: 1.03, gain: 0.99,
+    shadow: [-3, -1, 5], highlight: [2, 2, 4], redBoost: 0.28, cyanBoost: 0.06,
+    bloom: 0.052, bloomTint: '#D8DFE8', vignette: 0.20, grain: 0.022,
+  },
+  'v47-bleached': {
+    sat: 0.58, contrast: 0.16, lift: 0.008, gamma: 1.00, gain: 0.97,
+    shadow: [2, 1, 0], highlight: [7, 4, -2], redBoost: 0.34, cyanBoost: 0.02,
+    bloom: 0.045, bloomTint: '#F2EBE0', vignette: 0.14, grain: 0.018,
+  },
+  'v47-fever': {
+    sat: 0.86, contrast: 0.20, lift: 0.008, gamma: 1.025, gain: 0.99,
+    shadow: [2, -4, -4], highlight: [14, 4, -7], redBoost: 0.36, cyanBoost: 0.02,
+    bloom: 0.088, bloomTint: '#E85A2B', vignette: 0.24, grain: 0.026,
+  },
+  'v47-eclipse': {
+    sat: 0.74, contrast: 0.21, lift: 0.006, gamma: 1.03, gain: 0.98,
+    shadow: [-3, -2, 4], highlight: [8, 4, 2], redBoost: 0.36, cyanBoost: 0.04,
+    bloom: 0.072, bloomTint: '#E26A46', vignette: 0.24, grain: 0.024,
+  },
+  'v47-epilogue': {
+    sat: 0.54, contrast: 0.13, lift: 0.014, gamma: 1.03, gain: 0.96,
+    shadow: [-3, 0, 5], highlight: [1, 2, 4], redBoost: 0.14, cyanBoost: 0.08,
+    bloom: 0.062, bloomTint: '#C8D2DC', vignette: 0.22, grain: 0.020,
+  },
+  // V46 Avant-Garde Vocaloid Pop-Anime PV high-purity 4-color palettes
+  'pop-indigo': {
+    sat: 1.12, contrast: 0.14, lift: 0.012, gamma: 1.03, gain: 1.01,
+    shadow: [-6, 1, 13], highlight: [4, 7, 5], redBoost: 0.26, cyanBoost: 0.22,
+    bloom: 0.075, bloomTint: '#9AF6D8', vignette: 0.14, grain: 0.014,
+  },
+  'pop-eclipse': {
+    sat: 1.15, contrast: 0.18, lift: 0.008, gamma: 1.03, gain: 1.01,
+    shadow: [-6, -2, 13], highlight: [9, 4, 2], redBoost: 0.36, cyanBoost: 0.18,
+    bloom: 0.09, bloomTint: '#FF6478', vignette: 0.17, grain: 0.015,
+  },
+  'pop-crimson': {
+    sat: 1.16, contrast: 0.17, lift: 0.010, gamma: 1.035, gain: 1.01,
+    shadow: [4, -4, 11], highlight: [11, 5, -3], redBoost: 0.30, cyanBoost: 0.20,
+    bloom: 0.095, bloomTint: '#FF706E', vignette: 0.16, grain: 0.015,
+  },
+  'pop-memory': {
+    sat: 1.08, contrast: 0.10, lift: 0.014, gamma: 1.02, gain: 1.01,
+    shadow: [5, 1, 9], highlight: [8, 5, -2], redBoost: 0.12, cyanBoost: 0.24,
+    bloom: 0.085, bloomTint: '#FFE9C6', vignette: 0.10, grain: 0.010,
+  },
+  'pop-epilogue': {
+    sat: 1.02, contrast: 0.12, lift: 0.012, gamma: 1.03, gain: 1.00,
+    shadow: [-5, 2, 12], highlight: [2, 7, 8], redBoost: 0.08, cyanBoost: 0.28,
+    bloom: 0.105, bloomTint: '#8EF0C4', vignette: 0.15, grain: 0.012,
+  },
   polar: {
     sat:.78, contrast:.11, lift:.018, gamma:1.045, gain:.98,
     shadow:[-5,0,9],highlight:[-4,2,7],redBoost:.14,cyanBoost:.08,
@@ -307,7 +359,8 @@ export function finishApocalypse(c, t, data, resources, width, height, flags = {
   if (data.v38GradeOff) return;
 
   const basePreset = selectBasePreset(t, data);
-  const filterOverride = !data.v45 && flags.filterLook && PRESETS[flags.filterLook] ? PRESETS[flags.filterLook] : null;
+  const rawLook = data.v47 && flags.filterLook === 'cyan-alert' ? 'bleach' : flags.filterLook;
+  const filterOverride = (!data.v45 || data.v46 || data.v47) && rawLook && PRESETS[rawLook] ? PRESETS[rawLook] : null;
   const preset = filterOverride || basePreset;
 
   // Preserve clean white paper & flash frames; allow BPM filter LUTs to tint dark

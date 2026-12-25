@@ -16,16 +16,8 @@ void main(){
 }
 `;
 
-const fragment = `
-varying vec3 world;
-varying vec3 surfaceNormal;
-uniform vec2 source;
-uniform float sweep;
-uniform float progress;
-uniform float seconds;
-uniform float surge;
-uniform float deflection;
-
+// Shared by the original surface meshes and V45's depth reconstruction.
+export const cityInkFilaments = `
 float hash(float key){
   return fract(sin(key*91.713+7.51)*18189.67);
 }
@@ -41,7 +33,7 @@ float filament(float value,float width,float seed){
   return 1.-smoothstep(width,width+min(.062,fwidth(value)),delta);
 }
 
-void main(){
+float cityInkMask(vec3 world,vec3 surfaceNormal,vec2 source,float sweep,float progress,float seconds,float surge,float deflection){
   vec2 at=world.xz-source;
   float x=at.x+fold(at.y*.104,17.)*5.9+fold(at.y*.26,29.)*(1.6+surge*.75);
   float z=at.y+fold(at.x*.143,41.)*4.9+fold(at.x*.32,52.)*2.2;
@@ -63,6 +55,23 @@ void main(){
   float peak=exp(-abs(front-sweep)*.19);
   signal*=.69+peak*(.31+surge*.17);
   float strength=signal*reached*(.78+.22*progress);
+  return strength;
+}
+`;
+
+const fragment = `
+varying vec3 world;
+varying vec3 surfaceNormal;
+uniform vec2 source;
+uniform float sweep;
+uniform float progress;
+uniform float seconds;
+uniform float surge;
+uniform float deflection;
+
+${cityInkFilaments}
+void main(){
+  float strength=cityInkMask(world,surfaceNormal,source,sweep,progress,seconds,surge,deflection);
   if(strength<.13)discard;
   // The ink pass reserves green for surface effects and maps it to the shot palette.
   gl_FragColor=vec4(.028,1.,.045,strength);
@@ -104,6 +113,26 @@ function surfaceMesh(source,material){
   return mesh;
 }
 
+// The V35 air branches use the scene's camera and opaque depth buffer.
+export function createCityInkRays(){
+  const vertices=new Float32Array(branchFloats);
+  const geometry=new THREE.BufferGeometry();
+  const positions=new THREE.BufferAttribute(vertices,3).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('position',positions);
+  const rays=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({
+    color:'#07ff0b',toneMapped:false,depthWrite:false,fog:false,
+  }));
+  rays.frustumCulled=false;
+  function update(ink,stepped,origin,radius,floorY,seedRadius=radius){
+    rays.visible=!!origin;
+    if(!origin)return;
+    const offset=writeBranches(vertices,ink,stepped,origin,radius,floorY,seedRadius);
+    geometry.setDrawRange(0,offset/3);
+    positions.needsUpdate=true;
+  }
+  return {rays,update};
+}
+
 export function createCityInkWrap(scene,ground,architecture) {
   const uniforms={
     source:{value:new THREE.Vector2()},sweep:{value:0},
@@ -116,14 +145,7 @@ export function createCityInkWrap(scene,ground,architecture) {
   });
   const floor=surfaceMesh(ground,material);
   const walls=surfaceMesh(architecture,material);
-  const vertices=new Float32Array((rayCount*rayLegs+Math.ceil(rayCount/2)*3)*6);
-  const geometry=new THREE.BufferGeometry();
-  const positions=new THREE.BufferAttribute(vertices,3).setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('position',positions);
-  const rays=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({
-    color:'#07ff0b',toneMapped:false,depthWrite:false,fog:false,
-  }));
-  rays.frustumCulled=false;
+  const {rays,update}=createCityInkRays();
   const group=new THREE.Group();
   group.name='City ink wrap';
   group.add(floor,walls,rays);
@@ -150,10 +172,15 @@ export function createCityInkWrap(scene,ground,architecture) {
     uniforms.seconds.value=seconds;
     uniforms.surge.value=surge;
     uniforms.deflection.value=deflection;
-    rays.visible=hasStar;
-    if(!hasStar)return;
+    update(ink,stepped,origin,radius,ground.position.y+.12);
+  };
+}
 
-    const reach=ink.stepped?.25+.75*Math.sqrt(progress):.31+.69*Math.min(1,progress*2.5);
+// V35 contour path in world units. Multiple renderers can share the path without sharing state.
+export const branchFloats=(rayCount*rayLegs+Math.ceil(rayCount/2)*3)*6;
+export function writeBranches(vertices,ink,{progress,surge,deflection},origin,radius,floorY,seedRadius=radius){
+    const {x,z}=origin;
+    const reach=ink.fromCore?.025+.975*Math.sqrt(progress):ink.stepped?.25+.75*Math.sqrt(progress):.31+.69*Math.min(1,progress*2.5);
     let offset=0;
     function reveal(points,amount){
       const limit=Math.max(0,Math.min(1,amount))*(points.length-1);
@@ -169,14 +196,15 @@ export function createCityInkWrap(scene,ground,architecture) {
     }
     for(let i=0;i<rayCount;i++){
       const spread=(i/(rayCount-1)-.5)*2;
-      const seed=i*19.3+radius*2.1;
+      // V35 holds radius per shot. A breathing star must not reseed its path every frame.
+      const seed=i*19.3+seedRadius*2.1;
       const rayReach=ink.stepped?reach-(i%3)*.10*(1-progress):reach;
       const tx=x+spread*(27+(i%4)*12+surge*9)+signedNoise(seed)*16;
       const tz=z+40+(i%5)*8+Math.abs(spread)*10+surge*5;
       const sx=x+spread*radius*.71;
       const sy=origin.y-radius*(.23+.22*(1-Math.abs(spread)));
       const sz=z+radius*.68;
-      const floorY=ground.position.y+.12;
+
       const points=[[sx,sy,sz]];
       for(let leg=1;leg<rayLegs;leg++){
         const t=leg/rayLegs, kink=leg%2===0?-1:1;
@@ -194,7 +222,5 @@ export function createCityInkWrap(scene,ground,architecture) {
           [fx+side*(17+signedNoise(seed+3)*6+deflection*4),fy+4,fz+19]],(rayReach-.42)/.58);
       }
     }
-    geometry.setDrawRange(0,offset/3);
-    positions.needsUpdate=true;
-  };
+    return offset;
 }

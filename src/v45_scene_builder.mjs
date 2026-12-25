@@ -5,7 +5,7 @@ import { weatherMaterials } from './v45_materials.mjs';
 import { weather, corridorPhase } from './v45_weather.mjs';
 import { layout, design, roomId } from './v45_sets.mjs';
 import { blackStar, bindDamage } from './v45_blackstar.mjs';
-import { IMPACT_BEAT } from './v25_impact.mjs';
+import { unmoor } from './v45_tide.mjs';
 
 const waters = new Set([9, 16, 19, 20, 23, 27, 31, 33]);
 function water(scene, style, id) {
@@ -90,9 +90,28 @@ export function build(which, renderer, library) {
     }
     placements.delete(name);
   }
+  if (id === 32) {
+    // Quays, slab piles and wrecks are attached to the moving ground. They must not
+    // leave an intact second street under the displaced tessellation.
+    for (const key of ['plaza', 'slab', 'wreck', 'rupture']) {
+      const list = placements.get(key);
+      if (!list) continue;
+      const group = new T.Group();
+      batch(group, library, new Map([[key, list]]));
+      scene.add(group);
+      placements.delete(key);
+      updates.push((t) => {
+        const p = T.MathUtils.smoothstep(t, 230.1, 231.46);
+        group.scale.setScalar(1 - 0.99 * p * p);
+        group.position.set(0, 22 * p * p, -87 * p * p);
+        group.rotation.z = 0.46 * p;
+      });
+    }
+  }
   const shell = id === 2 ? new T.Group() : scene;
   batch(shell, library, placements);
   if (id === 2) scene.add(shell);
+  if (id === 32) updates.push(unmoor(scene));
   weatherMaterials(scene, style);
   scene.userData.hot = style.hot;
   const pulse = light(scene, renderer, style);
@@ -154,11 +173,6 @@ export function build(which, renderer, library) {
         pulse.intensity *= fade;
       }
       if (star) star(t, camera, metadata, hit, sceneCue, study, cityInk);
-      if (id === 32) {
-        const age = t - IMPACT_BEAT;
-        pulse.position.set(0, 2, -38);
-        pulse.intensity = age < 0 ? 25 : 6100 * Math.exp(-age * 8);
-      }
     },
   };
 }

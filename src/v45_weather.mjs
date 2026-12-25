@@ -336,6 +336,11 @@ function blaze(scene, style) {
   return (t, camera) => {
     clock.value = t;
     for (const jet of jets) {
+      if (style.id === 32) {
+        const base = (jet.userData.base ??= jet.position.clone());
+        const u = T.MathUtils.smoothstep(t, 229.95 + 0.012 * (base.z + 52), 231.68);
+        jet.position.copy(base).lerp(new T.Vector3(0, 23, -87), u * u);
+      }
       if (jet.isLight)
         jet.intensity =
           jet.distance ** 2 * (0.39 + 0.071 * Math.sin(t * 14 + jet.position.z) + 0.065 * Math.sin(t * 23));
@@ -401,8 +406,9 @@ export function weather(scene, shell, style) {
     debris = fallout(scene, style);
   const air = style.hot ? blaze(scene, style) : loop ? null : drift(scene, style);
   if (loop) passage(shell, scene);
-  else if (style.hot) scorch(scene, style.id, ignition[style.id]);
-  else accretions(scene, style.id);
+  else if (style.hot) {
+    if (style.id !== 32) scorch(scene, style.id, ignition[style.id]);
+  } else accretions(scene, style.id);
   return (t, camera, cue) => {
     const local = loop ? corridorPhase(t, cue) * 4 : t;
     sky?.(t, camera);

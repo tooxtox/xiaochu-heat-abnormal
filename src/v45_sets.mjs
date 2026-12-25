@@ -156,7 +156,7 @@ export function layout(id, put, mobile) {
     put('wreck', x, 0.01, z, k, 0.49);
     put('slab', x - 1.4 * k, 0, z + 1.4 * k, 0.75 * k, -0.44);
   }
-  if ([6, 7, 12, 24, 27, 29, 32].includes(id)) {
+  if ([6, 7, 12, 24, 27, 29].includes(id)) {
     for (const s of sides)
       for (let i = 0; i < 6; i++)
         put(
@@ -168,7 +168,7 @@ export function layout(id, put, mobile) {
           s === 1 ? pi : 0,
         );
   }
-  if ([6, 7, 12, 24, 27, 29, 32, 25, 30, 26, 14, 10].includes(id)) {
+  if ([6, 7, 12, 24, 27, 29, 25, 30, 26, 14, 10].includes(id)) {
     for (let i = -3; i <= 3; i++)
       for (let k = 0; k < 5; k++) put('plaza', i * 23, -12, -k * 24, [2.88, 2, 4]);
   }
@@ -547,7 +547,7 @@ export function layout(id, put, mobile) {
       put('dish', -6, -0.1, -52, 1.14, 0.85);
       break;
     case 32:
-      road(12, 18);
+      // The full width of the avenue is tessellated into moving plates in unmoor().
       city(-16, 6, 23);
       skyline(-111, -6, 2);
       put('rupture', 0, 1.26, -42, 2.1, 0, -0.66, 0.27);

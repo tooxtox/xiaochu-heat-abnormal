@@ -60,13 +60,14 @@ def main():
         "parts", nargs="+", type=Path, help="Full master or ordered, contiguous source clips"
     )
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--version", default="V45", help="Version label written to .qa.json (e.g. V45, V46)")
     args = parser.parse_args()
     dest = args.output
     report = dest.with_suffix(".qa.json")
     if dest.suffix.lower() != ".mp4" or dest.exists() or report.exists():
         parser.error("Choose an unused .mp4 destination and sidecar name")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    work = Path("work/v45")
+    work = Path("work") / args.version.lower()
     work.mkdir(parents=True, exist_ok=True)
     folder = Path(tempfile.mkdtemp(dir=work, prefix="delivery-")).resolve()
 
@@ -231,7 +232,7 @@ def main():
     if digest(dest) != checksum:
         raise ValueError("Copy verification failed")
     qa = dict(
-        version="V45",
+        version=args.version,
         file=dest.name,
         bytes=size,
         sha256=checksum,

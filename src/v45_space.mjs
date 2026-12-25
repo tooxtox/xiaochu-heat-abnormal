@@ -1,3 +1,4 @@
+import { trackRun } from './v45_edit.mjs';
 import * as THREE from '../node_modules/three/build/three.module.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -9,12 +10,12 @@ import { corridorPhase } from './v45_weather.mjs';
 import { design, roomId } from './v45_sets.mjs';
 import { build } from './v45_scene_builder.mjs';
 import { horizonLens } from './v45_blackstar.mjs';
-import { DIVE_START, IMPACT_BEAT } from './v25_impact.mjs';
+import { horizonTrack } from './v45_tide.mjs';
 import { inkPass } from './v45_npr.mjs';
 import { createDofPass, updateDofPass } from './v44_dof.mjs';
 
 const clamp = THREE.MathUtils.clamp;
-const smoothProgress = (t,cue) => THREE.MathUtils.smoothstep(t,cue.start,cue.end);
+const smoothProgress = (t, cue) => THREE.MathUtils.smoothstep(t, cue.start, cue.end);
 export async function drawV45SpaceFactory(rooms) {
   const params = new URLSearchParams(location.search);
   const debug = { dof: params.get('dof') !== '0', post: params.get('post') !== '0' };
@@ -110,23 +111,7 @@ export async function drawV45SpaceFactory(rooms) {
   // The original camera callbacks still own lens changes and world-space subject anchors.
   // Never submit their legacy geometry or run upgradeScene against imported meshes.
   function cameraTrack(which) {
-    if (which === 'impact') {
-      const views = [
-        [21, 16, 9],
-        [-17, 12, 12],
-        [10, 9, -1],
-        [-13, 7, -3],
-        [8, 5, 9],
-      ];
-      return ({ camera, shot, t }) => {
-        const f = clamp((t - DIVE_START) / (IMPACT_BEAT - DIVE_START), 0, 1) ** 1.7;
-        camera.position.fromArray(views[clamp(shot.id - 4114, 0, 4)]);
-        camera.position.x += 2.6 * f;
-        camera.position.z -= 4.7 * f;
-        camera.lookAt(0, 8, -38);
-        return { userData: {} };
-      };
-    }
+    if (which === 'impact') return horizonTrack;
     if (which !== 'corridor' && rooms[which]) return rooms[which]();
     return ({ t, shot, camera, sceneCue }) => {
       if (which === 'corridor') {
@@ -137,8 +122,12 @@ export async function drawV45SpaceFactory(rooms) {
         camera.updateProjectionMatrix();
       } else if (which === 'star') {
         // Continue across the observation platform through the rapid cuts.
-        const sweep = .57*Math.sin((t-sceneCue.start)*.89-.62);
-        camera.position.set(5.3 + sweep * 7 + Math.sin(t * 0.31) * 2, 2.2 + sweep * 2.5, 12 - 7 * smoothProgress(t,sceneCue));
+        const sweep = 0.57 * Math.sin((t - sceneCue.start) * 0.89 - 0.62);
+        camera.position.set(
+          5.3 + sweep * 7 + Math.sin(t * 0.31) * 2,
+          2.2 + sweep * 2.5,
+          12 - 7 * smoothProgress(t, sceneCue),
+        );
         camera.lookAt(-2.3 + sweep * 3, 3, -41);
       } else throw Error(which);
       return { userData: {} };
@@ -161,7 +150,7 @@ export async function drawV45SpaceFactory(rooms) {
             o.geometry.dispose();
             o.material.aoMap?.dispose();
             o.material.dispose();
-          } else if (o.isMesh || o.isPoints) {
+          } else if (o.isMesh || o.isPoints || o.isLine) {
             if (o.userData.ownMap) o.material.map.dispose();
             o.geometry.dispose();
             o.material.dispose();
@@ -173,7 +162,7 @@ export async function drawV45SpaceFactory(rooms) {
     return entry;
   }
   function draw(c, which, t, shot, music, sceneCue = null, cityInk = null) {
-    draw.subject = draw.star = draw.characterLight = null;
+    draw.subject = draw.star = draw.characterLight = draw.limb = null;
     const entry = prepare(which);
     camera.up.set(0, 1, 0);
     if (camera.fov !== 45) {
@@ -191,6 +180,7 @@ export async function drawV45SpaceFactory(rooms) {
     const context = { t, shot, music, camera, sceneCue, cityInk, study: draw.study };
 
     const metadata = entry.track(context).userData;
+    if (!draw.study) trackRun(camera, roomId(which), t, sceneCue);
     const scene = entry.scene;
     scene.userData.subject = metadata.subject;
 
@@ -212,8 +202,10 @@ export async function drawV45SpaceFactory(rooms) {
         ink.updateField(scene, camera);
       }
       bloom.strength = scene.userData.blackStar
-        ? .106 + .091 * scene.userData.blackStar.weather.attack
-        : scene.userData.hot ? .213 : .124;
+        ? 0.096 + 0.023 * scene.userData.blackStar.drive
+        : scene.userData.hot
+          ? 0.213
+          : 0.124;
       renderPass.scene = scene;
       gtao.scene = scene;
       depthCamera.copy(camera, false);
@@ -240,6 +232,10 @@ export async function drawV45SpaceFactory(rooms) {
     draw.characterLight = scene.userData.characterLight;
     if (scene.userData.star) {
       const star = scene.userData.star.clone().project(camera);
+      const distance = -scene.userData.star.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      const radius = (540 * camera.projectionMatrix.elements[5] * scene.userData.blackStar.radius) / distance;
+      draw.limb = [(1 + star.x) * 960, (1 - star.y) * 540, radius];
+      draw.info.limb = draw.limb;
       if (Math.abs(star.x) <= 1 && Math.abs(star.y) <= 1 && Math.abs(star.z) <= 1) {
         draw.star = [(1 + star.x) * 960, (1 - star.y) * 540];
       }
@@ -262,13 +258,13 @@ export async function drawV45SpaceFactory(rooms) {
     return true;
   }
   draw.gradeFor = (room) => {
-    const id=roomId(room);
-    if(id===15)return 'memory';
-    if(id===33||id===34)return 'aftermath';
-    if([10,14,20,26].includes(id))return 'eclipse';
-    if([24,25,27,29,31,32].includes(id))return 'cinder';
-    if([2,13,16,19,21,22,23,'relay'].includes(id))return 'polar';
-    return design(id).hot?'combustion':'frost';
+    const id = roomId(room);
+    if (id === 15) return 'memory';
+    if (id === 33 || id === 34) return 'aftermath';
+    if ([10, 14, 20, 26].includes(id)) return 'eclipse';
+    if ([24, 25, 27, 29, 31, 32].includes(id)) return 'cinder';
+    if ([2, 13, 16, 19, 21, 22, 23, 'relay'].includes(id)) return 'polar';
+    return design(id).hot ? 'combustion' : 'frost';
   };
   draw.prepare = prepare;
   return draw;

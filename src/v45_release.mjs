@@ -1,6 +1,6 @@
 import { IMPACT_BEAT } from './v25_impact.mjs';
 
-// Local failures within one expanding field. The release is global, never aimed at a target.
+// Local failure cues. The last ground cue accents the orbit and camera, with no impact blast.
 // Seconds on the song clock, world contact point, affected structure, radius of the damage.
 export const strikes = {
   10: [
@@ -66,24 +66,3 @@ export const onset = {
   10: [62.452875, 62.955875, 63.462875, 64.058875, 64.597875, 65.080875, 65.564875, 66.083875],
   20: [128.580875, 129.158875, 129.656875, 130.144875, 130.724875, 131.243875, 131.707875, 132.308875],
 };
-
-// Anticipation, two-frame expansion and a softer recovery share the clock of the failures.
-// Animate a circular front, not a direction or a destination.
-export function releaseAt(id, t) {
-  let charge = 0,
-    attack = 0,
-    phase = 1,
-    punch = 0;
-  for (const [time] of strikes[id] || []) {
-    const age = t - time;
-    if (age < -0.34 || age > 0.52) continue;
-    if (age < -0.095) charge = Math.max(charge, Math.sin(((age + 0.34) / 0.245) * Math.PI));
-    const sweep = Math.max(0, Math.min(1, (age + 0.1) / 0.39));
-    if (age >= -0.1) {
-      phase = sweep;
-      attack = Math.max(attack, Math.min(1, (age + 0.1) * 19) * Math.exp(-Math.max(0, age) * 6));
-    }
-    if (age >= 0) punch += Math.exp(-age * 12) * Math.sin(age * 29);
-  }
-  return { charge, attack, phase, punch };
-}

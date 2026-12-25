@@ -1,4 +1,3 @@
-import {landscape} from './v45_edit.mjs';
 import { showsCharacter } from './v44_character.mjs';
 
 const W=1920,H=1080;
@@ -72,9 +71,6 @@ function originalMontageAt(data, shot, time) {
 }
 
 export function montageAt(data, shot, time) {
-  // Hold the bridge and city wide through the failure. Other manga accents
-  // still articulate the musical cuts, including line-art shots of the star.
-  if(landscape(data,time,shot)&&![3093,4107].includes(shot.id))return undefined;
   const style=originalMontageAt(data,shot,time);
   if(showsCharacter(data,time)||!style||style==='red-city')return style;
   // The terminal montage now cuts to the buildings the observer was watching.
@@ -101,8 +97,11 @@ function cityInk(c,t,resources,scene,shot,music,style,wrap) {
   const frame=ctx.getImageData(0,0,w,h), rgba=frame.data;
   const mark=wrap?(state.mark??=new Float32Array(luma.length)):null;
   const paper=style==='paper-city',ash=style==='ash-city';
+  const engraving=wrap&&resources.frontSpace.depthInk;
   const ink=paper?[37,52,69]:ash?[142,151,150]:[255,39,72];
+  const core=wrap?.markCore?(state.core??=new Uint8Array(luma.length)):null;
   for(let i=0,j=0;i<luma.length;i++,j+=4){
+    if(core)core[i]=rgba[j+2]>220&&rgba[j]<16&&rgba[j+1]<16;
     if(mark)mark[i]=Math.min(1,Math.max(0,(rgba[j+1]-Math.max(rgba[j],rgba[j+2])-50)/122));
     luma[i]=rgba[j]*.36+rgba[j+1]*.49+rgba[j+2]*.15;
   }
@@ -110,8 +109,8 @@ function cityInk(c,t,resources,scene,shot,music,style,wrap) {
     const left=x===0?i:i-1, right=x===w-1?i:i+1;
     const upper=y===0?i:i-w, below=y===h-1?i:i+w;
     const dx=luma[right]-luma[left],dy=luma[below]-luma[upper];
-    const threshold = wrap?.refined ? 13 + 8 * Math.max(0, 1 - Math.abs(y/h - .49) * 4) : 8;
-    const edge=Math.min(1,Math.max(0,(Math.abs(dx)*.94+Math.abs(dy)*.86-threshold)/42));
+    const threshold = engraving ? 30+12*(1-Math.abs(y/h-.5)*2) : wrap?.refined ? 13 + 8 * Math.max(0, 1 - Math.abs(y/h - .49) * 4) : 8;
+    const edge=Math.min(1,Math.max(0,(Math.abs(dx)*.94+Math.abs(dy)*.86-threshold)/(engraving?85:42)));
     const j=i*4;
     if(paper){
       const white=246-24*(1-luma[i]/255);
@@ -128,17 +127,12 @@ function cityInk(c,t,resources,scene,shot,music,style,wrap) {
       rgba[j+1]+=(ink[1]-rgba[j+1])*signal;
       rgba[j+2]+=(ink[2]-rgba[j+2])*signal;
     }
+    if(core?.[i]){
+      rgba[j]=paper?34:9;rgba[j+1]=paper?31:5;rgba[j+2]=paper?38:12;
+    }
     rgba[j+3]=255;
   }
   ctx.putImageData(frame,0,0);
-  if(resources.frontSpace.star && globalThis.__space?.gradeFor){
-    // Preserve type contrast where scarlet city hatching and the lyric share the same ink.
-    const halo=ctx.createRadialGradient(w*.5,h*.49,0,w*.5,h*.49,w*.44);
-    const shade=paper?'238,236,230':'7,4,11';
-    halo.addColorStop(0,'rgba('+shade+',.6)');
-    halo.addColorStop(1,'rgba('+shade+',0)');
-    ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=halo;ctx.fillRect(0,0,w,h);ctx.restore();
-  }
   c.drawImage(canvas,0,0,W,H);
   return true;
 }
@@ -244,10 +238,10 @@ export function drawLineArtFlash(c,shot,age,style,width,height,star,gain=1){
   c.restore();
 }
 
-export function drawFinaleMontage(c,t,resources,scene,shot,music,style,entry=shot.start,wrapCity=false,stepped=false,refined=false){
+export function drawFinaleMontage(c,t,resources,scene,shot,music,style,entry=shot.start,wrapCity=false,stepped=false,refined=false,markCore=false){
   const age=Math.max(0,t-entry);
   if(style.endsWith('-city')){
-    const wrap=wrapCity?{age,duration:shot.end-entry,stepped,refined}:null;
+    const wrap=wrapCity?{age,duration:shot.end-entry,stepped:stepped&&!resources.frontSpace?.depthInk,refined,markCore}:null;
     return cityInk(c,t,resources,scene,shot,music,style,wrap);
   }
   return style.startsWith('eye-')?eyes(c,resources,shot,age,style):

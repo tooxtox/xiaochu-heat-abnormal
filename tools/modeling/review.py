@@ -11,7 +11,9 @@ frames = [
     for f in data["frames"]
     if f["mode"] == "set"
 ]
-before = Path("work/v45/look-before")
+before = Path("work/v45/tide/previous")
+if not before.is_dir():
+    before = Path("work/v45/look-before")
 modes = {}
 if all((before / f"45-{kind}" / (f["id"] + ".jpg")).exists() for kind in ("set", "full") for f in frames):
     for kind in ("set", "full"):
@@ -20,7 +22,13 @@ if all((before / f"45-{kind}" / (f["id"] + ".jpg")).exists() for kind in ("set",
     modes["本轮合成前后"] = ["prior-full", "45-full"]
 clips = {
     label: name
-    for label, name in [("黑星放射", "eclipse.mp4"), ("上一版黑星", "black-star.mp4"), ("循环走廊", "corridor.mp4"), ("冷暖混剪", "weather.mp4")]
+    for label, name in [
+        ("黑星吞没与线稿", "tide-sets.mp4"),
+        ("上版全屏放射", "eclipse.mp4"),
+        ("早期黑星", "black-star.mp4"),
+        ("循环走廊", "corridor.mp4"),
+        ("冷暖混剪", "weather.mp4"),
+    ]
     if (root / name).exists()
 }
 html = """<!doctype html><html lang="zh-CN"><meta charset="UTF-8">

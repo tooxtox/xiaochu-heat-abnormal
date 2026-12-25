@@ -130,7 +130,7 @@ export function eyeInsertV38(c, t, resources, scene, shot, color, urbanBackdrop 
   const key = resources.eyes ? 'eyes' : 'fear';
   drawRelitImage(c, resources, key, [sx, sy, sw, sh, -960, -540, 1920, 1080], light, { drawGradedImage, rim: .42, wrap: .18 });
   resources.fx = previousFx;
-  if (scene.id >= 5) for (const [ix, iy] of [[447, 590], [1236, 468]]) {
+  if (scene.id >= 5 && !resources.v46 && !resources.v47) for (const [ix, iy] of [[447, 590], [1236, 468]]) {
     if (ix < sx || ix > sx + sw || iy < sy || iy > sy + sh) continue;
     const x = (ix - sx) / sw * 1920 - 960, y = (iy - sy) / sh * 1080 - 540, r = 32 * 1672 / sw, grow = (scene.id >= 8 ? 1.3 : .9) * (1 + .16 * Math.sin(q * Math.PI));
     c.save(); c.beginPath(); c.ellipse(x, y, r * 2.5, r * 2.5, 0, 0, TAU); c.clip(); c.fillStyle = '#090C13CC'; c.beginPath(); c.arc(x, y, r * grow, 0, TAU); c.fill();
@@ -155,28 +155,30 @@ export function handInsertV38(c, t, resources, scene, shot, color, flower, urban
   const memory = scene.id === 7, light = STAGE_LIGHT[scene.id] || STAGE_LIGHT[2];
   const p = clamp((t - shot.start) / (shot.end - shot.start)), q = smooth(p);
   c.save();
-  if (urbanBackdrop) { c.fillStyle = '#090C1352'; c.fillRect(0, 0, 1920, 1080); }
+  if (urbanBackdrop) { c.fillStyle = resources.v47 && memory ? 'rgba(239,234,224,0.28)' : '#090C1352'; c.fillRect(0, 0, 1920, 1080); }
   else if (memory) memoryBackdrop(c, t);
   else deckBackdrop(c, t, color, light);
   resources.drawLyricBack?.(c);
   // 取景：0 全景 / 1 指尖特写 / 2 袖口特写；运动：推 / 拉 / 横移。
-  // 有花（记忆段与最后的松手）时不用袖口特写，花要落在指尖附近。
+  // 有花（记忆段与最后的松手）时保持完整手部与袖口全景，避免裁切指尖或花朵。
   const hasFlower = scene.id === 7 || scene.id === 10;
-  const frame = hasFlower ? (shot.id % 2) : (shot.id % 3), motion = (shot.id >> 1) % 3;
+  const frame = hasFlower ? 0 : (shot.id % 3), motion = (shot.id >> 1) % 3;
   const hand = resources.hand, iw = hand ? hand.width : 1550, ih = hand ? hand.height : 1033;
-  const crop = frame === 1 ? [iw * .10, ih * .02, iw * .62, ih * .62] : frame === 2 ? [iw * .38, ih * .30, iw * .62, ih * .62] : [0, 0, iw, ih];
-  const zoom = motion === 0 ? .94 + q * .12 : motion === 1 ? 1.08 - q * .12 : 1.0;
-  const tx = 1010 + (motion === 2 ? (q - .5) * 150 : q * 110), ty = 655 - (motion === 2 ? (q - .5) * 40 : q * 95);
+  const crop = frame === 1 ? [0, 0, iw * .76, ih * .76] : frame === 2 ? [iw * .38, ih * .30, iw * .62, ih * .62] : [0, 0, iw, ih];
+  const zoom = hasFlower ? 1.04 + q * .08 : motion === 0 ? .94 + q * .12 : motion === 1 ? 1.08 - q * .12 : 1.0;
+  const tx = hasFlower ? 1165 + q * 65 : 1010 + (motion === 2 ? (q - .5) * 150 : q * 110);
+  const ty = hasFlower ? 660 - q * 55 : 655 - (motion === 2 ? (q - .5) * 40 : q * 95);
   c.save(); c.translate(tx, ty); c.rotate(-.055 + q * .09 + Math.sin(t * .8) * .008); c.scale(zoom, zoom);
   if (hand) drawRelitImage(c, resources, 'hand', [crop[0], crop[1], crop[2], crop[3], -760, -430, 1550, 1033], light, { drawGradedImage, rim: .46, wrap: .2 });
   else if (resources.full) c.drawImage(resources.full, 300, 390, 170, 210, -600, -200, 900, 1112);
   if (hasFlower) {
     const release = scene.id === 10 ? smooth((p - .12) / .78) : smooth((p - .32) / .68), fx = -320 + release * 180, fy = -300 - release * 260;
-    flower(c, fx, fy, (memory ? 130 : 85) * (1 - release * .25), t + q * 8, memory ? palette.teal : palette.mint, .9 * (1 - release * .6));
+    const petalCol = resources.v47 ? (memory ? '#262220' : '#EFECE4') : (memory ? palette.teal : palette.mint);
+    flower(c, fx, fy, (memory ? 130 : 85) * (1 - release * .25), t + q * 8, petalCol, .9 * (1 - release * .6));
     for (let i = 0; i < 36; i++) {
       const seed = hash(i), phase = fract(p * .8 + seed), a = seed * TAU + p * 1.5, r = 50 + hash(i + 7) * 90 + release * 200;
       const x = -320 + Math.cos(a) * r + release * (160 + hash(i + 8) * 180), y = -300 + Math.sin(a) * r * .65 - release * (120 + hash(i + 13) * 380);
-      c.save(); c.translate(x, y); c.rotate(a + p * 3); c.globalAlpha = Math.sin(phase * Math.PI) * (.25 + release * .4); path(c, [[-2, -6], [4, 0], [-2, 7], [-5, 0]], memory ? palette.teal : palette.mint, true); c.restore();
+      c.save(); c.translate(x, y); c.rotate(a + p * 3); c.globalAlpha = Math.sin(phase * Math.PI) * (.25 + release * .4); path(c, [[-2, -6], [4, 0], [-2, 7], [-5, 0]], resources.v47 && i % 5 === 0 ? '#C93622' : petalCol, true); c.restore();
     }
   } else if (frame !== 2) {
     const acquire = smooth(p / .38), r = 90 + Math.sin(t * 1.6) * 5; circle(c, -300, -280, r, color, 2); arc(c, -300, -280, r + 22, t * .7, Math.PI * 1.3, color, 2);

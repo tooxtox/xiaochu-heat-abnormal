@@ -1,4 +1,3 @@
-import {contextAt, stageCamera, stageTransition, exposeCut} from './v45_edit.mjs';
 // Pure-time editorial camera and image-to-image transitions. No frame history.
 import {hasMontageAccent} from './v30_montage.mjs';
 import {showsCharacter} from './v44_character.mjs';
@@ -54,10 +53,9 @@ export function cameraAt(data,t,reading=false){
  // 主阅读层保持原叙事镜头的平稳机位，画面可在字后快速切换。
  const shot=reading?(editShot.baseShot||editShot):editShot,rhythm=reading?null:shot.rhythm;
  const scene=sceneId(data,shot,t),p=clamp((t-shot.start)/Math.max(.001,shot.end-shot.start));
- const stage=reading?null:contextAt(data,t);
- if(stage)return stageCamera(stage,shot,t,v44RushAt(data,t),onsetImpact(data,t));
  const duration=data.config?.duration||243;
- if(t<2.73||scene===11||t>duration-1.3)return {enabled:false,shotId:shot.id,scene,mode:shot.mode,progress:p,zoom:1,panX:0,panY:0,roll:0,anchorX:.5,anchorY:.5};
+ const looping=data.v45&&!reading&&t>=2.75&&t<13.25;
+ if(looping||t<2.73||scene===11||t>duration-1.3)return {enabled:false,shotId:shot.id,scene,mode:shot.mode,progress:p,zoom:1,panX:0,panY:0,roll:0,anchorX:.5,anchorY:.5};
  const quiet=scene===7||scene===10||(!reading&&shot.musicPacing==='held'),critical=scene===4||scene===8||scene===9;
  const direction=shot.id%2?1:-1,travel=direction===1?smooth(p):1-smooth(p);
  const span=quiet?.026:shot.mode==='eye'?.10:shot.mode==='abstract'?.095:shot.mode==='hand'?.08:.085;
@@ -102,7 +100,6 @@ export function transitionAt(data,t){
   const to=editorialShotAt(data,t);if(!to||to.start<=0)return null;
   const from=editorialShotAt(data,to.start-1/60);if(!from)return null;
   const outgoingTime=Math.max(from.start,to.start-1/60);
-  if(data.v45)return stageTransition(data,t,to,from,outgoingTime);
   if(data.v44&&(v44RushAt(data,t)||(!showsCharacter(data,t)&&showsCharacter(data,outgoingTime))))return null;
   if(hasMontageAccent(data,to))return null;
   if(data.v29&&to.mode==='cold')return null;
@@ -178,8 +175,8 @@ function drawCamera(c,image,camera,w,h){
 }
 // 放射状速度线只进入画面外缘，位于歌词阅读层下方；短促爆发后迅速收束。
 function drawRush(c,t,data,w,h){
- if(data.v45)return;
  const shot=editorialShotAt(data,t),r=shot?.rhythm;if(!r)return;
+ if(data.v45&&v44RushAt(data,t))return;
  const age=t-shot.start,hit=Math.exp(-age*14),level=r.level??.6;
  if(hit<.06)return;
  const seed=shot.id,vanishX=w*(shot.mode==='portrait'?.64:.51),vanishY=h*.46;
@@ -204,7 +201,6 @@ function aperturePath(c,type,x,y,r,rotation=0){
  for(let i=0;i<16;i++){const a=rotation+i/16*TAU-Math.PI/2,rr=r*(i%2?.44:1),xx=x+Math.cos(a)*rr,yy=y+Math.sin(a)*rr;i?c.lineTo(xx,yy):c.moveTo(xx,yy)}c.closePath();
 }
 function compositeTransition(c,outgoing,incoming,tr,w,h){
- if(tr.type==='still-dissolve'||tr.type==='exposure-cut')return exposeCut(c,outgoing,incoming,tr,w,h);
  const p=tr.progress,e=tr.eased,direction=tr.direction;
  c.drawImage(outgoing,0,0,w,h);
  if(tr.type==='memory-dissolve'){

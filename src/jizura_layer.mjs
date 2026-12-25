@@ -18,6 +18,9 @@ import { IMPACT_BEAT, DIVE_END } from './v25_impact.mjs';
 import { finaleShotAnchorAt, finaleShotPlanAt, drawV23FinaleLyric } from './v23_lyric_style.mjs';
 import { isPaperMontage, montageAt } from './v30_montage.mjs';
 import { isRushPaper } from './v44_rush.mjs';
+import { applyV44JizuraDirection, drawV44HeatCenterpiece, drawV44FinaleLyricFX, isV44CenteredLayout } from './v44_jizura.mjs';
+import { applyV47JizuraDirection, drawV47HeatCenterpiece, drawV47FinaleLyricFX } from './v47_jizura.mjs';
+import { directTitle53, registerTitle53, timeTitle53, drawTitle53 } from './v53_title.mjs';
 
 const W = 1920, H = 1080;
 const HEAT_FROM = 12844 / 60, HEAT_TO = 12874 / 60;
@@ -120,9 +123,18 @@ export async function createJizuraLayer(data){
     direction={...direction,lines:direction.lines.map(d=>{
       const spellingFix=d.break ? {break:corrected(d,d.break)} : {};
       if(d.id==='L004')return {...d,treat:'outline',...spellingFix};
-      if(leftLyrics.has(d.id))return {...d,layer:'front',plan:'data',cam:'push',...spellingFix};
+      if(leftLyrics.has(d.id))return {...d,layer:'front',plan:'data',cam:data.v44?d.cam:'push',...spellingFix};
       return {...d,...spellingFix};
     })};
+  }
+  if(data.v44 && direction?.lines){
+    direction=applyV44JizuraDirection(direction);
+  }
+  if(data.v47 && direction?.lines){
+    direction=applyV47JizuraDirection(direction);
+  }
+  if(data.v53 && direction?.lines){
+    direction=directTitle53(direction,data.lyrics.lines);
   }
   if(!direction||!direction.lines||!direction.lines.length) throw new Error('data/jizura_direction.json is required for the JIZURA lyric layer.');
   const lines=data.v37 ? data.lyrics.lines.map(line=>({...line,text:corrected(line,line.text)})) : data.lyrics.lines;
@@ -144,6 +156,7 @@ export async function createJizuraLayer(data){
   const overrides=buildOverrides(direction,lrc,isFinaleLine,data.v22&&!data.v23);
   // The lyric rows carry an id, not an index; the direction table is matched by id.
   const byId=new Map(direction.lines.map(d=>[d.id,d]));
+  const heatIndex=direction.lines.findIndex(line=>line.heat53);
 
   // The engine draws glyphs from a pool for scramble / randomOrder / reel layouts; those
   // characters are not part of the lyric text, so they have to be requested explicitly.
@@ -158,8 +171,20 @@ export async function createJizuraLayer(data){
   try{
     await script('./jizura/app/jizura_engine.js');
     await script('./jizura/app/jizura_adapter.js');
+    // Use locally bundled fonts instead of blocking startup for 30-60s on external
+    // fonts.googleapis.com links (also keeps browser preview 100% identical to offline render).
+    if(window.J && typeof window.J.ensureFonts==='function'){
+      window.J.ensureFonts=async()=>{
+        if(!document.fonts||!document.fonts.load) return;
+        await Promise.all(['Noto Serif JP','Noto Sans JP','Noto Sans SC'].map(n=>document.fonts.load(`32px "${n}"`).catch(()=>null)));
+        window.J.glyphs?.clear?.();
+        window.J.metrics?.clear?.();
+      };
+    }
     try{ poolText=Object.values(window.J.POOLS||{}).map(group=>Object.values(group||{}).join('')).join(''); }catch{ poolText=''; }
+    const titleLayout=heatIndex>=0?registerTitle53(window.J):null;
     const enabled=buildEnabled();
+    if(titleLayout)enabled.layout[titleLayout]=false;
     const common={
       lyrics:lrc.lrc,fps:60,res:1080,aspect:'16:9',seed:4114,
       unify:false,typeset:false,extra:true,wa:false,horror:false,enabled,
@@ -171,6 +196,7 @@ export async function createJizuraLayer(data){
       });
       info.push(await window.JZ.addPlan(name,project));
       const built=window.JZ.plans[name];
+      if(heatIndex>=0)timeTitle53(built.plan,lrc.lyricRow.get(heatIndex),lines[heatIndex]);
       // Renderer.paper() is built lazily on the first frame that needs it; force it now,
       // while the seeded shim is still installed (the paper styles would otherwise differ
       // between render workers).
@@ -195,10 +221,17 @@ export async function createJizuraLayer(data){
     for(const gap of lrc.gaps) if(t>=gap.start&&t<gap.end) return gap;
     return null;
   }
+  const V47_BLEACHED_ROOMS = new Set(['rebuild-15', 'rebuild-16', 'rebuild-19', 'rebuild-23']);
+  function isV47BleachedAt(t){
+    if(!data.v47 || !data.v40Stages) return false;
+    const st = data.v40Stages.find(s => t + 1e-8 >= s.start && t + 1e-8 < s.end);
+    return Boolean(st && V47_BLEACHED_ROOMS.has(st.room));
+  }
   // Which plan renders the moment: the line's own plan, or — inside an instrumental gap —
   // the plan of the line that follows it.
   function stateAt(t){
     const line=lineAt(t);
+    const v47Bleached=isV47BleachedAt(t);
     if(line){
       const d=byId.get(line.id);
       if(!d) return null;
@@ -210,9 +243,9 @@ export async function createJizuraLayer(data){
         const family=d.plan.replace(/Alt$/,'');
         const base=family==='light'?'red':family;
         // V23 lets the picture pick the colour world, so the style changes with the cut.
-        const paper=(data.v30&&isPaperMontage(montageAt(data,editorialShotAt(data,t),t)))||(data.v44&&isRushPaper(data,t));
+        const paper=v47Bleached||(data.v30&&isPaperMontage(montageAt(data,editorialShotAt(data,t),t)))||(data.v44&&isRushPaper(data,t));
         const plan=probe?.[line.id]||(paper?'light':data.v23?finaleShotPlanAt(data,t,base):base);
-        return {line,d,plan,plane:'front',finale:true};
+        return {line,d,plan,plane:'front',finale:true,v47Bleached};
       }
       // The V17 reactor replaced the brighter V16 plate. Keep the same motion and use its light ink variant.
       const reactorInk=data.frontEdit&&(line.id==='L106'||line.id==='L107')&&d.plan==='redAlt'?'red':d.plan;
@@ -220,15 +253,15 @@ export async function createJizuraLayer(data){
       const city=shot&&[5,6,9].includes(shot.scene);
       const opposite=reactorInk.replace(/Alt$/,'');
       const cityInk=city&&shot.mode!=='eye'&&direction.plans[opposite]?opposite:reactorInk;
-      const paper=(data.v31&&isPaperMontage(montageAt(data,shot,t)))||(data.v44&&isRushPaper(data,t));
+      const paper=v47Bleached||(data.v31&&isPaperMontage(montageAt(data,shot,t)))||(data.v44&&isRushPaper(data,t));
       const plan=probe?.[line.id]||(paper?'light':cityInk);
       if(data.v37){
-        if(line.id==='L004')return {line,d,plan:'data',plane:'front'};
-        if(line.id==='L062')return {line,d,plan:paper?'light':'dark',plane:'front',placement:shot?.mode==='portrait'?'right':null};
-        if(line.id==='L063'&&shot?.mode==='eye')return {line,d,plan:montageAt(data,shot,t)==='eye-negative'?'data':'light',plane:'front'};
-        if(leftLyrics.has(line.id))return {line,d,plan:'data',plane:'front',placement:shot?.mode==='hand'?'hand-left':'left'};
+        if(line.id==='L004')return {line,d,plan:v47Bleached?'light':'data',plane:'front',v47Bleached};
+        if(line.id==='L062')return {line,d,plan:paper?'light':'dark',plane:'front',placement:shot?.mode==='portrait'?'right':null,v47Bleached};
+        if(line.id==='L063'&&shot?.mode==='eye')return {line,d,plan:montageAt(data,shot,t)==='eye-negative'?'data':'light',plane:'front',v47Bleached};
+        if(leftLyrics.has(line.id))return {line,d,plan:v47Bleached?'light':'data',plane:'front',placement:shot?.mode==='hand'?'hand-left':'left',v47Bleached};
       }
-      return {line,d,plan,plane:d.layer==='behind'?'back':'front',interlude:false,cityEye:city&&shot.mode==='eye'};
+      return {line,d,plan,plane:d.layer==='behind'?'back':'front',interlude:false,cityEye:city&&shot.mode==='eye',v47Bleached};
     }
     const gap=gapAt(t);
     if(!gap) return null;
@@ -257,6 +290,25 @@ export async function createJizuraLayer(data){
   // translation turning into a milky strip.
   const TRANSLATION_BG = '#090C13';
   const TRANSLATION_FG = '#E9EDE5';
+  function matchInk(state,inkTone){
+    if(!data.v53||!state.line)return;
+    if(state.d?.heat53){state.plan='red';return}
+    if(!inkTone)return;
+    state.inkTone=inkTone;
+    state.plan=inkTone==='paper'?'light':'red';
+  }
+
+  function endingPalette(state,t){
+    if(!data.v54Palette||!state.line||t<182.55)return null;
+    const cool=t<199.47||t>=229.633333;
+    const pale=state.plan==='light';
+    return {
+      ink:pale?(cool?'#253b46':'#493035'):(cool?'#b8d6e4':'#eead93'),
+      translation:cool?'#d5e5ee':'#f3dfd2',
+      weight:.12*clamp((t-182.55)/.7,0,1),
+    };
+  }
+
   function drawTranslation(c,state){
     const line=state.line;
     const translation=line && translations.get(line.id);
@@ -266,6 +318,22 @@ export async function createJizuraLayer(data){
     const fade=clamp((state.t-translation.start)/0.12,0,1);
     if(fade<=0) return;
     c.save();
+    if(data.v47){
+      const lightPaper = state.inkTone?state.inkTone==='paper':Boolean(state.v47Bleached || state.plan === 'light');
+      const scrim=c.createLinearGradient(0,H-180,0,H);
+      scrim.addColorStop(0,lightPaper?'rgba(232,227,218,0)':'rgba(9,10,15,0)');
+      scrim.addColorStop(1,lightPaper?'rgba(232,227,218,0.42)':'rgba(9,10,15,0.48)');
+      c.fillStyle=scrim;c.fillRect(0,H-180,W,180);
+      const x=96,y=H-84;
+      c.font='400 28px "Noto Serif JP", "Noto Sans SC", serif';
+      c.textBaseline='alphabetic';c.textAlign='left';
+      c.shadowColor=lightPaper?'rgba(244,240,232,0.88)':'rgba(8,9,14,0.92)';
+      c.shadowBlur=10;
+      c.fillStyle=lightPaper?hexA('#1E1B1A',fade*0.92):hexA('#EFECE4',fade*0.94);
+      c.fillText(translation.text,x,y);
+      c.restore();
+      return;
+    }
     const scrim=c.createLinearGradient(0,H-210,0,H);
     scrim.addColorStop(0,hexA(TRANSLATION_BG,0));
     scrim.addColorStop(1,hexA(TRANSLATION_BG,0.26));
@@ -276,18 +344,20 @@ export async function createJizuraLayer(data){
     c.textBaseline='alphabetic';c.textAlign='left';
     c.lineJoin='round';c.miterLimit=2;c.lineWidth=7;
     c.strokeStyle=hexA(TRANSLATION_BG,0.92*fade);
-    c.fillStyle=hexA(TRANSLATION_FG,fade);
+    const ending=endingPalette(state,state.t);
+    c.fillStyle=hexA(ending?.translation??TRANSLATION_FG,fade);
     c.strokeText(translation.text,x,y);
     c.fillText(translation.text,x,y);
     c.restore();
   }
   // 字幕固定在屏幕空间，不跟随歌词镜头推拉：跟着推拉时它会被推到底部 HUD 上，
   // 放大时还会被推出画面。阅读层的稳定性优先于「和歌词一起动」。
-  function subtitle(c,t,dataOrWidth,widthOrHeight,maybeHeight){
+  function subtitle(c,t,dataOrWidth,widthOrHeight,maybeHeight,inkTone){
     const width=typeof dataOrWidth==='number'?dataOrWidth:widthOrHeight;
     const height=typeof dataOrWidth==='number'?widthOrHeight:maybeHeight;
     const state=stateAt(t);
     if(!state) return;
+    matchInk(state,inkTone);
     state.t=t;
     c.save();
     c.setTransform(width/W,0,0,height/H,0,0);
@@ -295,9 +365,10 @@ export async function createJizuraLayer(data){
     c.restore();
   }
 
-  function draw(c,t,data_,plane){
+  function draw(c,t,data_,plane,_placement,inkTone){
     const state=stateAt(t);
     if(!state) return;
+    matchInk(state,inkTone);
     state.t=t;
     if(state.plane===plane){
       const built=window.JZ.plans[state.plan];
@@ -313,10 +384,14 @@ export async function createJizuraLayer(data){
         // noPost: the engine's transparent post pass multiplies the layer alpha by itself once per
         // active impact event, so an emphasised line (chroma + shake) fades the whole lyric away.
         // The film's own glitch pass drives the screen-level impact instead.
+        const animatedTitle=data.v53&&state.d?.heat53;
         const heat=data.v37&&state.line?.id==='L107';
-        const lockedTitle=heat&&t>=HEAT_FROM&&t<HEAT_TO;
+        const lockedTitle=!data.v44&&heat&&t>=HEAT_FROM&&t<HEAT_TO;
         const arrival=data.v37&&state.line?.id==='L126'&&t<DIVE_END;
-        if(lockedTitle){
+        const activeCut=window.J.cutAt(built.plan,t);
+        if(animatedTitle){
+          window.JZ.drawPlan(state.plan,layer,t,'front',{noPost:true,noGhost:true,noTrans:true,lockCamera:true});
+        }else if(lockedTitle){
           const cut=built.plan.cuts.find(c=>c.text.includes('熱異常')&&c.start>=state.line.time-.005&&c.end<=state.line.end+.005);
           if(cut){
             const saved={cam:cut.cam,enter:cut.enter,exit:cut.exit,hold:cut.hold,treat:cut.treat,treatP:cut.treatP};
@@ -328,38 +403,73 @@ export async function createJizuraLayer(data){
           }
         }else if(arrival){
           const age=t-IMPACT_BEAT;
-          const cut=window.J.cutAt(built.plan,t);
+          const cut=activeCut;
           if(cut?.layout==='perspective'){
             const params=cut.params,treat=cut.treat;
             cut.params={...params,guides:false,cover:clamp((age+.85)/.85,0,1)};
-            if(age>=0)cut.treat='outline';
-            try{drawV23FinaleLyric(window.J,window.JZ,state.plan,layer,data,t,{noGhost:true,lockCamera:true});}
+            if(age>=0&&!data.v44)cut.treat='outline';
+            try{drawV23FinaleLyric(window.J,window.JZ,state.plan,layer,data,t,{noGhost:!data.v44,lockCamera:!data.v44});}
             finally{cut.params=params;cut.treat=treat;}
           }else drawV23FinaleLyric(window.J,window.JZ,state.plan,layer,data,t);
-        }else if(data.v23&&state.finale) drawV23FinaleLyric(window.J,window.JZ,state.plan,layer,data,t);
+        }else if(data.v23&&state.finale) drawV23FinaleLyric(window.J,window.JZ,state.plan,layer,data,t,data.v44&&state.line?.id==='L107'?{noGhost:true}:undefined);
         else if(data.v22&&state.finale) drawV22FinaleLyric(window.J,window.JZ,state.plan,layer,data,t,state.line.time);
         else window.JZ.drawPlan(state.plan,layer,t,'front',{noPost:true});
-        const shake=state.line?lyricShakeAt(data,t):null;
+        const ending=endingPalette(state,t);
+        if(ending){
+          layer.save();
+          layer.setTransform(1,0,0,1,0,0);
+          layer.globalCompositeOperation='source-atop';
+          layer.globalAlpha=ending.weight;
+          layer.fillStyle=ending.ink;
+          layer.fillRect(0,0,W,H);
+          layer.restore();
+        }
+        const shake=state.line&&!animatedTitle?lyricShakeAt(data,t):null;
         if(shake){c.save();c.translate(shake.x,shake.y);}
-        if(state.finale){
+        if(animatedTitle){
+          drawTitle53(c,canvas,t,activeCut,W,H);
+        }else if(data.v44 && (state.line?.id==='L106' || state.line?.id==='L107')){
+          c.save();
+          if(data.v47) drawV47HeatCenterpiece(c,canvas,t,state,activeCut,W,H);
+          else drawV44HeatCenterpiece(c,canvas,t,state,activeCut,W,H);
+          c.restore();
+        }else if(state.finale){
           c.save();
           if(!data.v22){
             const frame=finaleLyricFraming(data,t,state.line.time);
             c.translate(W*.5+frame.x,H*.5+frame.y);
             c.transform(frame.sx,0,frame.shear,frame.sy,0,0);
           }
-          c.shadowColor='#10080DE8';
-          c.shadowBlur=10*Math.hypot(c.getTransform().a,c.getTransform().b);
-          const [x,y]=lockedTitle||arrival?[0,0]:data.v23?finaleShotAnchorAt(data,t,state.d.layout):data.v22?[0,0]:[-W/2,-H/2];
-          c.drawImage(canvas,x,y,W,H);
+          const cutLayout=activeCut?.layout||state.d.layout;
+          let [x,y]=lockedTitle||arrival?[0,0]:data.v23?finaleShotAnchorAt(data,t,cutLayout):data.v22?[0,0]:[-W/2,-H/2];
+          if(data.v44 && isV44CenteredLayout(cutLayout)){ x*=0.25; y*=0.25; }
+          if(data.v47){
+            drawV47FinaleLyricFX(c,canvas,t,state,activeCut,x,y,W,H);
+          }else if(data.v44){
+            drawV44FinaleLyricFX(c,canvas,t,state,activeCut,x,y,W,H);
+          }else{
+            c.shadowColor='#10080DE8';
+            c.shadowBlur=10*Math.hypot(c.getTransform().a,c.getTransform().b);
+            c.drawImage(canvas,x,y,W,H);
+          }
+          c.restore();
+        }else if(data.v44 && state.line && state.line.time>=188.98 && !state.placement){
+          c.save();
+          if(data.v47) drawV47FinaleLyricFX(c,canvas,t,state,activeCut,0,0,W,H);
+          else drawV44FinaleLyricFX(c,canvas,t,state,activeCut,0,0,W,H);
           c.restore();
         }else if(state.placement){
           const left=state.placement!=='right';
           const hand=state.placement==='hand-left';
           c.save();
-          c.translate(hand?310:left?520:1420, hand?675:left?510:490);
-          const scale=hand?.66:left?.73:.77;
-          c.scale(scale,scale);
+          if(data.v44 && hand){
+            c.translate(450, 620);
+            c.scale(.58,.58);
+          }else{
+            c.translate(hand?310:left?520:1420, hand?675:left?510:490);
+            const scale=hand?.66:left?.73:.77;
+            c.scale(scale,scale);
+          }
           c.shadowColor='#090C13';
           c.shadowBlur=16*Math.hypot(c.getTransform().a,c.getTransform().b);
           c.drawImage(canvas,-W/2,-H/2,W,H);
@@ -368,6 +478,13 @@ export async function createJizuraLayer(data){
           c.save();
           c.shadowColor=state.plan.endsWith('Alt')?'#E9EDE5BB':'#090C13DC';
           c.shadowBlur=8*Math.hypot(c.getTransform().a,c.getTransform().b);
+          c.drawImage(canvas,0,0,W,H);
+          c.restore();
+        }else if(data.v47){
+          c.save();
+          const paper = state.plan === 'light';
+          c.shadowColor = paper ? 'rgba(236, 231, 222, 0.85)' : 'rgba(8, 9, 14, 0.88)';
+          c.shadowBlur = (paper ? 5 : 12) * Math.hypot(c.getTransform().a, c.getTransform().b);
           c.drawImage(canvas,0,0,W,H);
           c.restore();
         }else c.drawImage(canvas,0,0,W,H);

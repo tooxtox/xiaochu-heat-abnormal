@@ -1,4 +1,3 @@
-import {contextAt,landscape} from './v45_edit.mjs';
 // Pure, seekable Canvas 2D film. All scene motion is evaluated from song time.
 import {architecture,ruinedWorld,spaceBody,eyeInsert,handInsert,citySky,citySkyline} from './cinema.mjs';
 import {drawCharacter} from './character.mjs';
@@ -12,7 +11,7 @@ import {showsCharacter} from './v44_character.mjs';
 import {finishApocalypse} from './v44_grade.mjs';
 import {v44RushAt,isRushPaper,drawV44MicroInsert,drawV44Rush,RIGHT_FACING_POSES} from './v44_rush.mjs';
 import {applySketchFrame,applySketchOverlay} from './v44_sketch.mjs';
-import {relight} from './relight.mjs';
+import {relight,scratchCanvas} from './relight.mjs';
 import {STAGE_LIGHT} from './stage_light.mjs';
 import {eyeInsertV38,handInsertV38} from './v38_inserts.mjs';
 import {drawLyricMotifs} from './lyric_motifs.mjs';
@@ -25,6 +24,12 @@ import {drawFinaleMontage,drawLineArtFlash,isPaperMontage,lineArtEntry,lineArtFl
 import {
   composeLayers,composeForeground,musicState,contactShadow,castShadow,reactorDeck,nearBarrier,mixHex,
 } from './scene_layers.mjs';
+import {
+  climaxCgAt,drawV46ClimaxCG,drawV46Chair,drawV46SeatedTerminal,drawV46Flower,drawV46OpeningCard,drawV46PopFrame,
+} from './v46_pop_overlay.mjs';
+import {
+  drawV47Chair,drawV47SeatedTerminal,drawV47Flower,drawV47OpeningTitle,drawV47EditorialFrame,drawV47BeatAccent,
+} from './v47_planar.mjs';
 export const W = 1920, H = 1080;
 const TAU = Math.PI * 2;
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -248,6 +253,7 @@ const FOOTPRINT={full:{w:1024,h:1536,shoes:[[454,1498,43],[555,1527,46]]},seated
 // peace 是同一组半身像但闭眼、没有标注，借 calm 的；
 // seated 与 v16 / v17 的六张姿态图没有 rig，按立绘逐张实测。
 const FACE_ART={
+ full:[445,250,185,175],calm:[315,255,340,295],fear:[315,255,340,295],sad:[315,255,340,295],peace:[315,255,340,295],
  seated:[596,118,204,194],
  v16Look:[365,145,185,195],v16Reach:[220,160,205,175],v16Shield:[365,145,185,195],
  v17Profile:[405,170,165,155],v17Dial:[205,220,115,150],v17Brace:[195,250,175,165],
@@ -287,6 +293,7 @@ function paintLyricBack(c,resources){
   const st=stages.get(c);
   if(!st||st.lyricBackDrawn)return;
   st.lyricBackDrawn=true;
+  if(st.data.v48)return;
   drawFrontPlane(c,resources,st,'back');
   if(!resources.jizuraDraw){drawLyricMotifs(c,st.t,resources,st.data,'back');drawLyricArt(c,st.t,resources,st.data,'back');return;}
   c.save();
@@ -298,7 +305,7 @@ function paintLyricBack(c,resources){
   c.restore();
 }
 function drawFrontPlane(c,resources,stage,plane){
- if(!stage?.frontShot||!resources.frontEffects)return;
+ if(!stage?.frontShot||!resources.frontEffects||stage.data.v48)return;
  c.save();
  c.setTransform(stage.scaleX,0,0,stage.scaleY,0,0);
  c.globalAlpha=1;
@@ -338,8 +345,8 @@ function litCharacter(c,resources,t,x,y,h,pose,wind,opacity,light,planted){
  if(resources.v38){
   // V38：主光渐变之外再加轮廓光、环境光包裹与落地压暗（src/relight.mjs）。
   const m2=c.getTransform(),dx=x-anchor,dy=y-base,dw=w/raster,dh=hh/raster,scale=Math.hypot(m2.a,m2.b);
-  relight(local,cache,{width:w,height:hh,raster,artWidth,pad:pad*raster,light,left,mono,resources,
-   rim:mono?.2:.5,wrap:mono?.08:.22,ground:planted?.3:0,
+  relight(local,cache,{width:w,height:hh,raster,artWidth,pad:pad*raster,light,left,mono,pop:Boolean(resources.v46),film25:Boolean(resources.v47),resources,
+   rim:mono?.2:resources.v46?.58:resources.v47?.42:.5,wrap:mono?.08:resources.v46?.12:resources.v47?.24:.22,ground:planted?.3:0,
    wrapSource:{canvas:c.canvas,sx:m2.a*dx+m2.c*dy+m2.e,sy:m2.b*dx+m2.d*dy+m2.f,sw:scale*dw,sh:scale*dh}});
  }else{
   const keyColor=mono?'#D1D1D1':light.key,bounce=mono?'#5B5B5B':light.bounce,shadow=mono?'#171717':light.shadow;
@@ -347,7 +354,17 @@ function litCharacter(c,resources,t,x,y,h,pose,wind,opacity,light,planted){
   g.addColorStop(0,alpha(keyColor,.30));g.addColorStop(.39,alpha(keyColor,.025));g.addColorStop(.67,alpha(bounce,.145));g.addColorStop(1,alpha(shadow,.34));
   local.globalCompositeOperation='source-atop';local.fillStyle=g;local.fillRect(0,0,w/raster,hh/raster);
  }
- c.save();c.globalAlpha*=opacity;c.drawImage(cache,x-anchor,y-base,w/raster,hh/raster);c.restore();
+ c.save();c.globalAlpha*=opacity;
+ // V46 deterministic avant-garde pop-sticker offset ink shadow behind close-up portraits
+ if(resources.v46&&!planted&&h>=850&&opacity>.95){
+  const sh=scratchCanvas(resources,'v46popsh',w,hh),sctx=sh.getContext('2d');
+  if(sctx.reset)sctx.reset();else sctx.setTransform(1,0,0,1,0,0);
+  sctx.clearRect(0,0,w,hh);sctx.drawImage(cache,0,0);
+  sctx.globalCompositeOperation='source-in';sctx.fillStyle=mono?'#EF334D':'#12182C';sctx.fillRect(0,0,w,hh);
+  sctx.globalCompositeOperation='source-over';
+  c.save();c.globalAlpha*=mono?.45:.42;c.drawImage(sh,x-anchor+(left?12:-12),y-base+9,w/raster,hh/raster);c.restore();
+ }
+ c.drawImage(cache,x-anchor,y-base,w/raster,hh/raster);c.restore();
 }
 function character(c,resources,t,x,y,h,expression='full',wind=.3,opacity=1,{placed=false,lighting=null}={}){
  const st=stages.get(c);
@@ -383,6 +400,9 @@ function character(c,resources,t,x,y,h,expression='full',wind=.3,opacity=1,{plac
  if(resources.v38&&primary)noteFace(c,resources,expression,x,y,h);
 }
 function chair(c,x,y,h,daylight=false){
+ const st=stages.get(c);
+ if(st?.resources?.v47&&drawV47Chair(c,x,y,h,daylight))return;
+ if(st?.resources?.v46&&drawV46Chair(c,st.resources,x,y,h,daylight))return;
  const q=h/1024,px=v=>x+(v-768)*q,py=v=>y+(v-1013)*q;
  const body=daylight?'#756B58':'#17262D',top=daylight?'#A7997B':'#324550',rim=daylight?'#D8C6A7':'#7BAFAE';
  // Backrest and seat pad align to the pelvis in the seated art, not to the PNG center.
@@ -398,7 +418,10 @@ function chair(c,x,y,h,daylight=false){
  line(c,px(808),py(853),px(1184),py(826),rim,Math.max(1,2*q));
 }
 function seatedTerminal(c,resources,t,data,x=1320,y=978,h=740){
- x=floorX(c,x);const q=h/1024,px=v=>x+(v-768)*q,py=v=>y+(v-1013)*q;
+ x=floorX(c,x);
+ if(resources.v47&&drawV47SeatedTerminal(c,resources,t,data,x,y,h,()=>character(c,resources,t,x,y,h,'seated',.16,1,{placed:true}),waveform))return;
+ if(resources.v46&&drawV46SeatedTerminal(c,resources,t,data,x,y,h,()=>character(c,resources,t,x,y,h,'seated',.16,1,{placed:true}),waveform))return;
+ const q=h/1024,px=v=>x+(v-768)*q,py=v=>y+(v-1013)*q;
  chair(c,x,y,h);
  // Desk supports meet the same floor as the chair; the keyboard lines up with her wrists.
  for(const [sx,ex] of [[178,119],[483,520]]){
@@ -415,7 +438,10 @@ function seatedTerminal(c,resources,t,data,x=1320,y=978,h=740){
  terminal(c,t,data,px(-120),py(156),310*q,248*q,P.mint);
 }
 function flower(c,x,y,r,t,color,alpha=1){
- const age=stages.get(c)?.age??9;c.save();c.translate(x,y);c.rotate(t*.055);c.globalAlpha=alpha;r*=.8+.2*ease(age/1.25);
+ const st=stages.get(c);
+ if(st?.resources?.v47&&drawV47Flower(c,x,y,r,t,st.s?.id===7,alpha))return;
+ if(st?.resources?.v46&&drawV46Flower(c,st.resources,x,y,r,t,color,alpha))return;
+ const age=st?.age??9;c.save();c.translate(x,y);c.rotate(t*.055);c.globalAlpha=alpha;r*=.8+.2*ease(age/1.25);
  for(let layer=0;layer<3;layer++){const pts=[],grow=ease((age-layer*.14)/1.2);for(let j=0;j<=Math.floor(300*grow);j++){const a=j/300*TAU,rr=r*(.47+.5*Math.cos(a*5+layer*.23))*(1+Math.sin(t*.9+a*2)*.025);pts.push([Math.cos(a)*rr,Math.sin(a)*rr])}if(pts.length>1)path(c,pts,color,layer?1:2);c.rotate(.17)}
  for(let i=0;i<20;i++){const a=i/20*TAU,grow=ease((age-.35-i*.015)/.7);line(c,Math.cos(a)*r*.22,Math.sin(a)*r*.22,Math.cos(a)*r*(.22+.68*grow),Math.sin(a)*r*(.22+.68*grow),color,.6)}circle(c,0,0,r*.13,color);
  for(let i=0;i<7;i++){const q=clamp((age-2.1-i*.12)/2.5);if(q<=0||q>=1)continue;const a=i/7*TAU;c.save();c.globalAlpha*=Math.sin(q*Math.PI)*.7;c.translate(Math.cos(a)*(r*.8+q*135),Math.sin(a)*r*.8-q*125);c.rotate(a+q*2);c.beginPath();c.ellipse(0,0,5,17,0,0,TAU);c.strokeStyle=color;c.lineWidth=1;c.stroke();c.restore()}c.restore();
@@ -660,7 +686,7 @@ function drawCityStage(c,t,resources,data,s,shot,narrativeShot,color,context,mus
    character(c,resources,t,1395,1115,1105,'peace',.15,1,{placed:true});
    nearBarrier(c,t,{side:1,y:1010,reach:429,rim:'#8ac6bd',travel:context.local*4});
   }
-  transmission(c,t,data,P.mint);
+  if(!data.v48)transmission(c,t,data,P.mint);
  }else if(mode==='portrait'){
   const pose=shot.pose&&resources[shot.pose]?shot.pose:'fear';
   const looksRight=pose==='v17Profile';
@@ -695,6 +721,8 @@ function renderBaseFrame(c,t,resources,data,width=W,height=H){
  configurePalette(data.config.palette);
  resources.fx=characterFxAt(data,t);
  resources.v38=!!data.v38;
+ resources.v46=!!data.v46;
+ resources.v47=!!data.v47;
  const cue=sceneAt(t,data),shot=shotAt(t,data);
  const visual=finaleVisual(data,t,shot);
  const s=visual!==null&&visual!==cue.id?{...cue,id:visual,color:visual===5?'#D93B4A':cue.color}:cue;
@@ -714,26 +742,27 @@ function renderBaseFrame(c,t,resources,data,width=W,height=H){
  const frontShot=data.frontEdit&&t>=data.frontEdit.start&&t<data.frontEdit.end?shot:null;
  // 快切只换取景；人物到场、终端与意象沿原镜头时间继续，避免反复重启动画。
  const narrativeShot=shot.baseShot?{...shot,start:baseShot.start,end:baseShot.end}:shot;
- const hasLyrics=resources.jizuraDraw?(data.lyrics?.lines||[]).some(line=>t>=line.time&&t<line.end):activeLyricCues(data,t).length>0;
- stages.set(c,{t,data,s,frontShot,rush,shot:shot.baseShot?{...narrativeShot,id:baseShot.id}:shot,
+ const hasLyrics=resources.jizuraDraw||data.v48?(data.lyrics?.lines||[]).some(line=>t>=line.time&&t<line.end):activeLyricCues(data,t).length>0;
+ stages.set(c,{t,data,resources,s,frontShot,rush,shot:shot.baseShot?{...narrativeShot,id:baseShot.id}:shot,
   editShot:shot,space:data.v40?resources.frontSpace:null,age:t-baseShot.start,progress:shotProgress,
   energy:e,hasLyrics,lyricBackDrawn:false,music,scaleX:width/W,scaleY:height/H});
  resources.lyricActive=hasLyrics;resources.drawLyricBack=context=>paintLyricBack(context,resources);
  const ctxExtra={local,energy:music.energy,progress};
  const montage=montageAt(data,shot,t);
+ const v46Cg=data.v46&&!montage?climaxCgAt(t):null;
  c.save();
  resources.lineFlashStar=null;
- if(data.v25&&t+1e-8>=DIVE_START&&t+1e-8<DIVE_END&&resources.frontSpace?.(c,'impact',t,shot,music,s)){
+ if(v46Cg&&drawV46ClimaxCG(c,t,resources,music,v46Cg)){
+  paintLyricBack(c,resources);
+ }
+ else if(data.v25&&t+1e-8>=DIVE_START&&t+1e-8<DIVE_END&&resources.frontSpace?.(c,'impact',t,shot,music,s)){
   paintLyricBack(c,resources);
  }
  else if(montage&&drawFinaleMontage(c,t,resources,s,shot,music,montage,data.v33?lineArtEntry(shot,data)??shot.start:shot.start,data.v35,data.v36,data.v37)){
   if(data.v37&&montage.endsWith('-city')) resources.lineFlashStar=resources.frontSpace.star;
   paintLyricBack(c,resources);
  }
- else if(landscape(data,t,shot)&&resources.frontSpace?.(c,'city',t,shot,music,s)){
-  paintLyricBack(c,resources);
- }
- else if(rush?.insert&&drawV44MicroInsert(c,t,resources,data,s,shot,music,rush)){
+ else if(!data.v48&&rush?.insert&&drawV44MicroInsert(c,t,resources,data,s,shot,music,rush)){
   paintLyricBack(c,resources);
  }
  else if(drawCityStage(c,t,resources,data,s,shot,narrativeShot,color,ctxExtra,music)){}
@@ -762,13 +791,23 @@ function renderBaseFrame(c,t,resources,data,width=W,height=H){
  else if(mode==='world'&&worldShot(c,t,resources,data,s,shot,color,progress)){}
  else if(s.id===1){
   environment(c,t,data,s,color,ctxExtra);
-  // 仍在运行的终端：房间里"有人值守"的证据。
-  terminal(c,t,data,95,640,370,230,color);terminal(c,t,data,1475,580,340,210,color);
-  seatedTerminal(c,resources,t,data,1360,971,760);
-  largeWords(c,'LAST',100,370,164,P.paper);largeWords(c,'SIGNAL',92,520,164,color);
-  spaced(c,'SYSTEM TEMPERATURE : NOMINAL',103,578,16,2,color);
-  text(c,'世界の終わりを、記録する。',107,631,28,P.white,serif);
-  const logs=['INITIALIZING…','OBSERVER: XIAOCHU','STATUS: ONLINE'];logs.forEach((l,i)=>{if(t>i*.9+.2)text(c,l.slice(0,Math.floor((t-i*.9-.2)*25)),107,737+i*33,18,color)});
+  if(data.v47){
+   // V47: quiet 25-ji nocturnal studio desk + refined Japanese editorial Mincho opening title
+   seatedTerminal(c,resources,t,data,1360,971,760);
+   if(!data.v48)drawV47OpeningTitle(c,t,hasLyrics);
+  }else if(data.v46){
+   // V46: clean non-overlapping Vocaloid pop title card + hand-drawn CRT observatory desk!
+   seatedTerminal(c,resources,t,data,1360,971,760);
+   drawV46OpeningCard(c,t,data,color,hasLyrics);
+  }else{
+   // 仍在运行的终端：房间里"有人值守"的证据。
+   terminal(c,t,data,95,640,370,230,color);terminal(c,t,data,1475,580,340,210,color);
+   seatedTerminal(c,resources,t,data,1360,971,760);
+   largeWords(c,'LAST',100,370,164,P.paper);largeWords(c,'SIGNAL',92,520,164,color);
+   spaced(c,'SYSTEM TEMPERATURE : NOMINAL',103,578,16,2,color);
+   text(c,'世界の終わりを、記録する。',107,631,28,P.white,serif);
+   const logs=['INITIALIZING…','OBSERVER: XIAOCHU','STATUS: ONLINE'];logs.forEach((l,i)=>{if(t>i*.9+.2)text(c,l.slice(0,Math.floor((t-i*.9-.2)*25)),107,737+i*33,18,color)});
+  }
   foregroundLayer(c,t,data,s,color,ctxExtra);
  }else if(s.id===2){
   // 无限数据空间：走廊有明确的透视与纵深，窗口挂在空间里而不是铺在画面上。
@@ -848,12 +887,14 @@ function renderBaseFrame(c,t,resources,data,width=W,height=H){
    path(c,[[1040,1080],[1200,943],[1940,948],[1940,1080]],'#A89C84',1,true);
    path(c,[[1115,1057],[1200,943],[1940,948],[1940,973],[1230,968],[1155,1064]],'#D7C8AA',1,true);
    line(c,1200,943,1935,949,'#EEE0C1',2.4);
-  }else{
+  }else if(showsCharacter(data,t)){
    const x=floorX(c,1390),y=959,h=710;
    chair(c,x,y,h,true);character(c,resources,t,x,y,h,'seated',.15,1,{placed:true});
   }
+  if(!data.v48){
   text(c,'MEMORY / 0001',122,207,18,P.teal);largeWords(c,'STILL',112,396,111,P.teal);largeWords(c,'HERE.',112,515,111,P.teal);text(c,'消せない記録。',123,680,39,P.teal,serif);if(!hasLyrics)text(c,'ARCHIVE / SUNLIGHT / WIND / A SMALL FLOWER',124,742,14,P.teal);
   c.save();c.globalAlpha=.35;line(c,930,140,930,900,P.teal);text(c,'PLAYBACK',124,895,15,P.teal);c.restore();
+  }
   foregroundLayer(c,t,data,s,color,ctxExtra);
  }else if(s.id===8){
   // 核心在熔毁：结构向内塌陷，地面开裂，空气扭曲。
@@ -922,7 +963,7 @@ function renderBaseFrame(c,t,resources,data,width=W,height=H){
  const tearEvents=data.cues.events?.filter(e=>e.type==='tear')||[];for(const ev of tearEvents){const dt=t-ev.time;if(dt>=0&&dt<.14){const yy=220+hash(ev.time)*570;c.fillStyle='#090C1370';c.fillRect(60,yy,1800,16);line(c,60,yy,1860,yy,color,1)}}
  paintLyricBack(c,resources);
  drawFrontPlane(c,resources,stages.get(c),'front');
- if(!resources.jizuraDraw)drawLyricMotifs(c,t,resources,data,'front');
+ if(!data.v48&&!resources.jizuraDraw)drawLyricMotifs(c,t,resources,data,'front');
  c.restore();
 }
 function renderOverlay(c,t,resources,data,width,height){
@@ -945,26 +986,31 @@ export function renderFrame(c,t,resources,data,width=W,height=H){
  // 面部保护矩形每帧重置一次：转场会画两帧（当前 + 出场），两帧的人物都要保护，
  // 所以不能在 renderBaseFrame 里清（那会把当前帧的矩形抹掉）。
  resources.protect=null;
+ if(data.v49)return resources.drawV49(c,t,resources,data,width,height,shotAt(t,data),musicState(data,t));
+ if(data.v48){
+  const shot=shotAt(t,data);
+  return resources.drawV48(c,t,resources,data,width,height,shot,musicState(data,t),
+   (ctx,at)=>renderMotionFrame(ctx,at,resources,data,width,height,renderBaseFrame));
+ }
  renderMotionFrame(c,t,resources,data,width,height,renderBaseFrame);
  const shot=shotAt(t,data);resources.lyricContrast=showsCharacter(data,t)&&!!shot.rhythm&&(shot.mode==='eye'||shot.mode==='hand');
  const followsFinale=resources.finaleReadingAt?.(t);
  const montage=montageAt(data,shot,t);
  const paper=isPaperMontage(montage);
- const room=contextAt(data,t);
- const lineFlash=room?.star?null:lineArtFlashAge(data,shot,t);
+ const lineFlash=lineArtFlashAge(data,shot,t);
  const pulse=resources.beatGlitch&&glitchToggle.enabled
   ? glitchPulseAt(data,t,finaleVisual(data,t,shot)??sceneAt(t,data).id)
   : null;
  const beatGlitch=pulse&&v24GlitchAt(data,t,pulse);
  function damagePicture(){
-  if(room?.still || room?.star || (room && (montage||isRushPaper(data,t))))return;
-  if(!paper){
-   if(!room||room.hot)applyGlitch(c,t,data,resources,width,height);
-   if(beatGlitch&&(!room||pulse.tier>=3))resources.beatGlitch(c,t,resources,width,height,beatGlitch);
+  if(data.v47&&(shot.mode==='eye'||shot.mode==='hand'))return;
+  if(!paper&&!(data.v45&&(montage||isRushPaper(data,t)||t>=DIVE_START))){
+   applyGlitch(c,t,data,resources,width,height);
+   if(beatGlitch)resources.beatGlitch(c,t,resources,width,height,beatGlitch);
   }
  }
  function impactExposure(){
-  if(data.v25&&t+1e-8>=IMPACT_BEAT&&t+1e-8<DIVE_END){
+  if(!data.v45&&data.v25&&t+1e-8>=IMPACT_BEAT&&t+1e-8<DIVE_END){
    c.save();c.setTransform(width/W,0,0,height/H,0,0);
    drawImpactExposure(c,t);
    c.restore();
@@ -992,7 +1038,7 @@ export function renderFrame(c,t,resources,data,width=W,height=H){
   const rushPaper=isRushPaper(data,t);
   const sketchActive=Boolean(rush?.sketch&&!montage);
   damagePicture();
-  if(!paper&&!rushPaper&&!room?.star)resources.firstImpact?.(c,t,resources,data,width,height);
+  if(!paper&&!rushPaper&&!(data.v47&&(shot.mode==='eye'||shot.mode==='hand')))resources.firstImpact?.(c,t,resources,data,width,height);
   if(followsFinale)impactExposure();
   if(sketchActive)applySketchFrame(c,resources,width,height,rush.sketch,rush.age,rush.level);
   flashLineArt();
@@ -1005,9 +1051,25 @@ export function renderFrame(c,t,resources,data,width=W,height=H){
   });
   // Simultaneous glowing 白描 contour overlay on top of filtered scene in ultra-fast BPM bars!
   if(rush?.sketchOverlay&&!sketchActive&&!montage&&!paper&&!rushPaper){
-   applySketchOverlay(c,resources,width,height,rush.sketchOverlay.tone,rush.sketchOverlay.strength);
+   if(!data.v47 || rush.sketchOverlay.tone==='crimson'){
+    applySketchOverlay(c,resources,width,height,data.v47?'crimson':rush.sketchOverlay.tone,rush.sketchOverlay.strength*(data.v47?.45:1));
+   }
   }
-  drawV44Rush(c,t,data,width,height,resources);
+  if(data.v47){
+   const curStage=data.v40Stages?.find(st=>t+1e-8>=st.start&&t+1e-8<st.end);
+   const v47Bleached=Boolean(curStage&&['rebuild-15','rebuild-16','rebuild-19','rebuild-23'].includes(curStage.room));
+   const curScene=sceneAt(t,data);
+   const v47Hot=[3,4,5,6,8,9].includes(curScene.id)&&!v47Bleached;
+   if(rush&&!montage)drawV47BeatAccent(c,t,rush,width,height,{paper:paper||rushPaper,bleached:v47Bleached,hot:v47Hot});
+  }else if(!data.v45||!montage)drawV44Rush(c,t,data,width,height,resources);
+  if(data.v46){
+   const curScene=sceneAt(t,data);
+   drawV46PopFrame(c,t,data,resources,width,height,{
+    paper:paper||rushPaper,
+    flash:lineFlash!==null,
+    hot:[3,4,5,6,8,9].includes(curScene.id),
+   });
+  }
  }
  if(!data.v37)flashLineArt();
  // The current reading layer follows the incoming camera, but remains intact during
@@ -1015,7 +1077,21 @@ export function renderFrame(c,t,resources,data,width=W,height=H){
  const camera=followsFinale?null:cameraAt(data,t,true);c.save();c.setTransform(1,0,0,1,0,0);
  if(camera?.enabled){const ax=width*camera.anchorX,ay=height*camera.anchorY;c.translate(ax+camera.panX*width/W,ay+camera.panY*height/H);c.rotate(camera.roll);c.scale(camera.zoom,camera.zoom);c.translate(-ax,-ay)}
  c.scale(width/W,height/H);if(resources.jizuraDraw)resources.jizuraDraw(c,t,data,'front');else drawLyricArt(c,t,resources,data,'front');c.restore();
- if(data.v44||!followsFinale||data.v37){
+ if(data.v47){
+  const curStage=data.v40Stages?.find(st=>t+1e-8>=st.start&&t+1e-8<st.end);
+  const v47Bleached=Boolean(curStage&&['rebuild-15','rebuild-16','rebuild-19','rebuild-23'].includes(curStage.room));
+  const curScene=sceneAt(t,data);
+  const v47Hot=[3,4,5,6,8,9].includes(curScene.id)&&!v47Bleached;
+  const letterbox=shot.mode==='eye'||shot.mode==='hand'||curScene.id===7||curScene.id===10||curScene.id===11;
+  drawV47EditorialFrame(c,t,data,resources,width,height,{
+   paper:paper||isRushPaper(data,t),
+   bleached:v47Bleached,
+   flash:lineFlash!==null,
+   hot:v47Hot,
+   letterbox,
+   sceneLabel:curStage?.title||null,
+  });
+ }else if(data.v44||!followsFinale||data.v37){
   renderOverlay(c,t,resources,data,width,height);
   if(!data.v44)damagePicture();
  }

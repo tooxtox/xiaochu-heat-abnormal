@@ -42,17 +42,43 @@ function rgba(hex, a) { const [r, g, b] = hexToRgb(hex); return `rgba(${r},${g},
 // local：缓存画布的 2D 上下文（角色已经画在里面）；canvas：缓存画布本身。
 // opts: { width, height, raster, artWidth, pad, light, left, mono, rim, wrap, ground, wrapSource, resources }
 export function relight(local, canvas, opts) {
-  const { width, height, raster = 1, artWidth = width / raster, pad = 0, light, left, mono = false, resources } = opts;
+  const { width, height, raster = 1, artWidth = width / raster, pad = 0, light, left, mono = false, pop = false, film25 = false, resources } = opts;
   const rim = opts.rim ?? 0.5, wrap = opts.wrap ?? 0.2, ground = opts.ground ?? 0;
   const keyColor = mono ? '#D1D1D1' : light.key, bounce = mono ? '#5B5B5B' : light.bounce, shadow = mono ? '#171717' : light.shadow;
   local.save();
   local.setTransform(1, 0, 0, 1, 0, 0);
 
-  // 1. 主光渐变（沿用原有做法：横向 key → bounce → shadow）。
-  const g = local.createLinearGradient(left ? pad * raster : width - pad * raster, 0, left ? width - pad * raster : pad * raster, 0);
-  g.addColorStop(0, rgba(keyColor, .30)); g.addColorStop(.39, rgba(keyColor, .025));
-  g.addColorStop(.67, rgba(bounce, .145)); g.addColorStop(1, rgba(shadow, .34));
-  local.globalCompositeOperation = 'source-atop'; local.fillStyle = g; local.fillRect(0, 0, width, height);
+  if (film25 && !mono) {
+    // V47 25-ji × 熱異常 atmospheric character integration: delicate directional shade + subtle
+    // ambient veil so Xiaochu's pale celadon/ivory palette melts organically into each 3D venue.
+    const g = local.createLinearGradient(left ? pad * raster : width - pad * raster, 0, left ? width - pad * raster : pad * raster, 0);
+    g.addColorStop(0, rgba(keyColor, 0.20));
+    g.addColorStop(0.44, 'rgba(255,255,255,0)');
+    g.addColorStop(0.74, rgba(bounce, 0.14));
+    g.addColorStop(1, rgba(shadow, 0.34));
+    local.globalCompositeOperation = 'source-atop';
+    local.fillStyle = g;
+    local.fillRect(0, 0, width, height);
+    local.fillStyle = rgba(shadow, 0.08);
+    local.fillRect(0, 0, width, height);
+  } else if (pop && !mono) {
+    // V46 Pop-Anime Cel Relighting: crisp colored multiply shadow + clean bright anime key tint
+    // so bold dark-indigo ink and luminous mint/ivory stay razor sharp without grey washout!
+    const g = local.createLinearGradient(left ? pad * raster : width - pad * raster, 0, left ? width - pad * raster : pad * raster, 0);
+    g.addColorStop(0, rgba(keyColor, 0.16));
+    g.addColorStop(0.45, 'rgba(255,255,255,0)');
+    g.addColorStop(0.75, rgba(bounce, 0.12));
+    g.addColorStop(1, rgba(shadow, 0.26));
+    local.globalCompositeOperation = 'source-atop';
+    local.fillStyle = g;
+    local.fillRect(0, 0, width, height);
+  } else {
+    // 1. 主光渐变（沿用原有做法：横向 key → bounce → shadow）。
+    const g = local.createLinearGradient(left ? pad * raster : width - pad * raster, 0, left ? width - pad * raster : pad * raster, 0);
+    g.addColorStop(0, rgba(keyColor, .30)); g.addColorStop(.39, rgba(keyColor, .025));
+    g.addColorStop(.67, rgba(bounce, .145)); g.addColorStop(1, rgba(shadow, .34));
+    local.globalCompositeOperation = 'source-atop'; local.fillStyle = g; local.fillRect(0, 0, width, height);
+  }
 
   // 4. 落地压暗：只压脚下一段，角色因此「站」在地上而不是浮着。
   if (ground > 0) {
@@ -66,8 +92,9 @@ export function relight(local, canvas, opts) {
   if (rim > 0) {
     const dir = left ? 1 : -1;
     const tmp = scratchCanvas(resources, 'rim', width, height), tctx = tmp.getContext('2d');
-    const shift = Math.max(3, Math.round(height * .0075));
-    for (const [scale, strength] of [[1, rim], [2.6, rim * .42]]) {
+    const shift = Math.max(3, Math.round(height * (pop ? .0055 : .0075)));
+    const passes = pop ? [[1, rim * 1.15]] : [[1, rim], [2.6, rim * .42]];
+    for (const [scale, strength] of passes) {
       reset(tctx, width, height);
       tctx.drawImage(canvas, 0, 0);
       tctx.globalCompositeOperation = 'destination-out';
@@ -126,7 +153,9 @@ export function drawRelitImage(c, resources, key, args, light, opts = {}) {
   relight(local, canvas, {
     width: w, height: h, raster, artWidth: dw, pad: pad * raster, light,
     left: cx > light.sourceX, mono: ['mono', 'ink', 'print', 'fade'].includes(tone),
-    rim: opts.rim ?? 0.5, wrap: opts.wrap ?? 0.2, ground: 0, resources,
+    pop: Boolean(resources.v46),
+    film25: Boolean(resources.v47),
+    rim: opts.rim ?? 0.5, wrap: resources.v46 ? 0.12 : resources.v47 ? 0.24 : (opts.wrap ?? 0.2), ground: 0, resources,
     wrapSource: { canvas: c.canvas, sx: cx - dw * scale / 2, sy: cy - dh * scale / 2, sw: dw * scale, sh: dh * scale },
   });
   c.save();

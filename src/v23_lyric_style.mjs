@@ -9,6 +9,12 @@ const ink = {
   warm: { treat: 'gradientV', treatP: { up: false, g: false } },
   neon: { treat: 'neonOutline', treatP: { k: .034, fl: false } },
   printed: { treat: 'hatch', treatP: { v: 'duo' } },
+  echo: { treat: 'echoOutline', treatP: {} },
+  offset: { treat: 'outlineOffset', treatP: {} },
+  sweep: { treat: 'gradientSweep', treatP: {} },
+  split: { treat: 'splitColor', treatP: {} },
+  extrude: { treat: 'extrude', treatP: {} },
+  stack: { treat: 'shadowStack', treatP: {} },
 };
 
 // The finale's colour world follows the picture, not the lyric sheet: every visual
@@ -109,7 +115,10 @@ export function drawV23FinaleLyric(J, JZ, name, ctx, data, time, options) {
   const touched = [];
   let cut = J.cutAt(plan, from);
   while (cut && cut.start < to) {
-    if (!DIRECTED.has(cut.treat) && cut.params?.cover === undefined) {
+    // In V44, preserve every explicitly directed non-'none' treatment in the finale so
+    // the full variety of JIZURA treatments renders instead of collapsing into 6 defaults.
+    const preserve = data.v44 ? (cut.treat && cut.treat !== 'none') : DIRECTED.has(cut.treat);
+    if (!preserve && cut.params?.cover === undefined) {
       touched.push({ cut, treat: cut.treat, treatP: cut.treatP });
       cut.treat = style.treat;
       cut.treatP = style.treatP;

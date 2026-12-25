@@ -2,10 +2,12 @@ import {renderFrame,sceneAt,shotAt,clamp} from './film.mjs';
 import {currentEdition} from './edition.mjs';
 import {glitchToggle} from './glitch.mjs';
 const $=id=>document.getElementById(id), film=$('film'),ctx=film.getContext('2d'),audio=$('audio');
+window.addEventListener('error',e=>{if($('status'))$('status').textContent=`预览脚本错误：${e.message||e}`;});
+window.addEventListener('unhandledrejection',e=>{if($('status'))$('status').textContent=`预览加载失败：${e.reason?.message||e.reason}`;});
 const read=path=>fetch(path).then(r=>{if(!r.ok)throw Error(`加载失败 ${path}`);return r.json()});
 const query=new URLSearchParams(location.search),requestedVersion=query.get('v')||(query.has('jizura')?'14':String(currentEdition));
 const version=requestedVersion==='21'?'20':requestedVersion==='39'?String(currentEdition):requestedVersion;
-const v45=version==='45',v44=v45||version==='44';
+const v54=version==='54',v53=v54||version==='53',v51=v53||version==='51',v50=v51||version==='50',v49=v50||version==='49',v48=version==='48',v47=v49||v48||version==='47',v46=version==='46',v45=v47||v46||version==='45',v44=v45||version==='44';
 const v43=v44||version==='43',v42=v43||version==='42',v41=v42||version==='41',v40=v41||version==='40',v38=v40||version==='38',v37=v38||version==='37',v36=v37||version==='36',v35=v36||version==='35',v34=v35||version==='34',v33=v34||version==='33',v32=v33||version==='32',v31=v32||version==='31',v30=v31||version==='30',v29=v30||version==='29',v28=v29||version==='28',v27=v28||version==='27',v26=v27||version==='26',v25=v26||version==='25',v24=v25||version==='24',v23=v24||version==='23',v22=v23||version==='22',v20=v22||version==='20',v19=v20||version==='19',v18=v19||version==='18',v17=v18||version==='17',v16=v17||version==='16',exporting=query.get('export')==='1';
 const AUDIO_HINT='未找到音源：请把音频放到 assets/audio/song.m4a，或用「替换本地音源」载入。';
 let audioMissing=false;
@@ -19,7 +21,7 @@ const [config,features,cues,lyrics,baseShots,lyricDirection,sceneLayers,jizuraDi
 ]);
 const data={config,features,cues,lyrics,shots:baseShots,lyricDirection,sceneLayers,jizuraDirection,v38Grade:v40?null:v38Grade};
 // V38：成片收尾层（影调表 + 柔光 + 暗角 + 颗粒）。?grade=0 可关掉收尾层做对照与实测。
-data.v45=v45;data.v44=v44;data.v38=v38;data.v38GradeOff=query.get('grade')==='0';
+data.v54=v54;data.v53=v53;data.v51=v51;data.v50=v50;data.v49=v49;data.v48=v48;data.v47=v47;data.v46=v46;data.v45=v45;data.v44=v44;data.v38=v38;data.v38GradeOff=query.get('grade')==='0';
 if(v16){
  const [{applyV16Edit},cold,climax]=await Promise.all([
   import('./v16_edit.mjs'),read('./data/v16_cold_shots.json'),read('./data/v16_climax_shots.json'),
@@ -40,7 +42,24 @@ if(v20){
  const [{applyV20Edit},edit]=await Promise.all([import('./v20_edit.mjs'),read('./data/v20_finale_shots.json')]);
  applyV20Edit(data,edit);
 }
-const shots=data.shots,resources={rigData:config.rigs,gradeMap:config.fxAssets};
+if(v47){
+ const {applyV47Assets}=await import('./v47_planar.mjs');
+ const originalEyes=config.images.eyes;
+ applyV47Assets(data);
+ if(v49){
+  config.images.eyes=originalEyes;
+  // V47 的快切微插入需要手部墨线/单色差分（fx_*_hand），眼部差分已由 _eyes 保留。
+  config.images=Object.fromEntries(Object.entries(config.images).filter(([k,p])=>p.startsWith('assets/v46/character/')||k==='eyes'||k.endsWith('_eyes')||k.endsWith('_hand')));
+ }
+ if(v48){
+  // The current drawings are complete poses. Avoid decoding the unused V1 rig per worker.
+  config.images=Object.fromEntries(Object.entries(config.images).filter(([k])=>!k.includes('rig_')));
+ }
+}else if(v46){
+ const {applyV46Assets}=await import('./v46_pop_overlay.mjs');
+ applyV46Assets(data);
+}
+const shots=data.shots,resources={rigData:(v47||v46)?null:config.rigs,gradeMap:config.fxAssets};
 if(v22){
  const [rhythm,{drawV22Glitch}]=await Promise.all([read('./data/v22_rhythm.json'),import('./v22_glitch.mjs')]);
  data.v22=true;
@@ -89,6 +108,10 @@ if(v17){
    import('./v40_stages.mjs'),import('./v40_front_3d.mjs'),import('./v40_middle_3d.mjs'),import('./v40_final_3d.mjs'),
   ]);
   const {stages,factories}=rebuilt.prepareV40Stages(data,frontRooms,middleRooms,finalRooms);
+  if(v49){
+   const labels={1:'燕与晨星',8:'高架天线 · 低空穿行',10:'黑星 · 塔屋',18:'逆风电线',19:'白浪',20:'黑星 · 潮汐',23:'海平线',24:'燕子归海',28:'热异常 · 核心',29:'现实裂解',34:'最后的信号'};
+   for(const stage of stages)stage.title=labels[stage.segment]||stage.title;
+  }
   if(!v45&&v42)options.dressScene=(await import('./v42_sets_3d.mjs')).dressV42Scene;
   else if(!v45&&v41)options.dressScene=(await import('./v41_dressing_3d.mjs')).dressV41Scene;
   let v43Dress=null;
@@ -97,31 +120,66 @@ if(v17){
    const base=options.dressScene;
    options.dressScene=(scene,context)=>{base?.(scene,context);v43Dress(scene,context);};
   }
-  const spaceDraw=v45
+  const spaceDraw=v47
+   ?await (await import('./v47_space.mjs')).drawV47SpaceFactory({...roomFactories,...factories},v49)
+   :v46
+   ?await (await import('./v46_space.mjs')).drawV46SpaceFactory({...roomFactories,...factories})
+   :v45
    ?await (await import('./v45_space.mjs')).drawV45SpaceFactory({...roomFactories,...factories})
    :v43
    ?(await import('./v43_space.mjs')).drawV43SpaceFactory({...roomFactories,...factories},{dressScene:options.dressScene,shots:data.shots.shots,dof:v44})
    :space.drawV17SpaceFactory({...roomFactories,...factories},options);
+  if(v49)resources.drawV49=spaceDraw;
   window.__space=spaceDraw;
   if(!spaceDraw)$('status').textContent='V40 需要启用 WebGL 2，请使用支持硬件加速的浏览器。';
   resources.frontSpace=rebuilt.routeV40Space(spaceDraw,stages);
+  if(v45){
+   resources.frontSpace.depthInk=true;
+   stages.find(cue=>cue.room==='impact').title='黑星吞没广场';
+  }
   stageAt=time=>rebuilt.v40StageAt(stages,time);
   data.v40=true;
   data.v40Stages=stages;
-  $('edition').textContent=`XIAOCHU — LAST OBSERVATORY / V${version} 3D`;
-  $('previewFooter').textContent=v44?'按 181.8 BPM 鼓点切镜、叠加白描/差分/特效，远景场景启用三维景深与分场景电影调色（?dof=0 / ?grade=0 对照）。':'沿用 V38 的剪辑、日中歌词与角色素材。每个 3D 场景只占连续的一段，可在时间轴下方逐场定位。';
+  $('edition').textContent=v47?'XIAOCHU — 熱異常 / V47 25時夜色 × 公式曲絵 REDESIGN':v46?'XIAOCHU — LAST OBSERVATORY / V46 VOCALOID POP-ANIME PV':`XIAOCHU — LAST OBSERVATORY / V${version} 3D`;
+  $('previewFooter').textContent=v47?'V47 热异常公式曲绘 × 25時 MV 重构版：漂白纸灰/夜色炭青/焦灼朱红三维影调 + 明朝体极简平面排版 + 热浪空气畸变 + 无霓虹波普残留（可点击上方按钮对照 V46）。':v46?'V46 前卫术力口手绘波普 PV 版：高清赛璐璐小初全套 PNG + 漫画网点差分 + 关键帧 CG + 三维平面波普 NPR 着色（可点击上方按钮同帧对照 V45）。':v44?'按 181.8 BPM 鼓点切镜、叠加白描/差分/特效，远景场景启用三维景深与分场景电影调色（?dof=0 / ?grade=0 对照）。':'沿用 V38 的剪辑、日中歌词与角色素材。每个 3D 场景只占连续的一段，可在时间轴下方逐场定位。';
  }
  else resources.frontSpace=space.drawV17SpaceFactory(roomFactories,options);
 }
-const wantsJizura=v16||query.get('jizura')==='1';
+const wantsJizura=!v48&&(v16||query.get('jizura')==='1');
+if(v49){
+ await Promise.all([400,600,800].map(w=>document.fonts.load(w+' 64px Mincho48')));
+ $('edition').textContent='小初　／　熱異常　　V49　疾走';
+ $('previewFooter').textContent='V49　疾走　·　塔屋、电线、群燕与浪涌　／　JIZURA 动态歌排。对照 V50 可查看相同时间的画面。';
+ if(v50){
+  $('edition').textContent='小初　／　熱異常　　'+(v51?'V51　断層':'V50　断層');
+  $('previewFooter').textContent=v51?'V51　断层　·　城市和燕群接过叙事，人物只在关键镜头出现。':'V50　断层　·　条状特写从单幅推进到双向对切，最后沿裂缝解体。';
+ }
+ if(v54){
+  $('edition').textContent='小初　／　熱異常　　V54　断层';
+  $('previewFooter').textContent='V45 切镜时序、黑星放射与高潮特效。可同刻对照 V45。';
+ }else if(v53){
+  $('edition').textContent='小初　／　熱異常　　V53　断層';
+  $('previewFooter').textContent='V45 白描与红线稿，终章题字动态歌排。可同刻对照 V51。';
+ }
+}
+if(v48){
+ const {drawV48}=await import('./v48_film.mjs');
+ resources.drawV48=drawV48;
+ await Promise.all([400,600,800].map(w=>document.fonts.load(w+' 64px Mincho48')));
+ $('edition').textContent='小初　／　熱異常　　V48　燕の軌跡';
+ $('previewFooter').textContent='V48　燕迹　·　片头、黑星与片尾共用同一片天空。用「对照 V47」查看同一时刻的上一版。';
+ if(exporting&&!lyrics.lines.length)throw Error('导出 V48 需要 data/lyrics.json。');
+}
 const hasJizuraInputs=lyrics.lines.length>0&&jizuraDirection.lines.length>0;
+const lyricSettings = input => v54 ? {...input, v47:false, v48:false, v49:false, v50:false, v51:false, v53:false, v54:false, v54Palette:query.get('palette')!=='45'} : input;
 if(wantsJizura&&!hasJizuraInputs&&exporting){
  throw Error('导出 JIZURA 版本需要 data/lyrics.json 和 data/jizura_direction.json。');
 }
 if(v45||(v44&&query.has('at')))document.documentElement.dataset.mvBundledFonts='1';
 if(wantsJizura&&hasJizuraInputs){
+ $('status').textContent='初始化 JIZURA 歌词层…';
  const {createJizuraLayer}=await import('./jizura_layer.mjs');
- const jizura=await createJizuraLayer(data);resources.jizuraDraw=jizura.draw;resources.jizuraSubtitle=jizura.subtitle;resources.finaleReadingAt=jizura.finaleReadingAt;window.JIZURA_INFO=jizura.info;window.JIZURA_LRC=jizura.lrc;
+ const jizura=await createJizuraLayer(lyricSettings(data));resources.jizuraDraw=jizura.draw;resources.jizuraSubtitle=jizura.subtitle;resources.finaleReadingAt=jizura.finaleReadingAt;window.JIZURA_INFO=jizura.info;window.JIZURA_LRC=jizura.lrc;
 }
 const characterFxCues=cues.characterFx||[];
 const reviews=[['消去循环 · 中量崩坏',9,1.2],['临近循环 · 中量崩坏',23,1.2],['低语循环 · 中量崩坏',37,1.2],['黑星循环Ⅰ · 中量崩坏',50,1.2],['背向循环 · 中量崩坏',71,1.2],['黑星循环Ⅱ · 中量崩坏',83,1.2],['终章循环 · 中量崩坏',118,1.2],['道路透视',33],['眼部竖排',65],['盐晶与泪',68],['鱼群海面',80],['燕迹与云',98],['掌心曲线',104],['热异常',107],['现实裂解 · 高潮崩坏',109]];
@@ -150,6 +208,12 @@ if(v26)sceneReviews.unshift(['深色正常街区',42.65],[v27?'橙色 · 局部�
 if(v40){
  sceneReviews.splice(0,sceneReviews.length,...data.v40Stages.map(stage=>[stage.title,stage.start]));
  if(v44)sceneReviews.unshift(['远景景深 · 燃旗高架',48.0],['第一高潮 · 鼓点快切',68.96],['记忆中庭 · 人物回归',96.0],['二段疾走 · 差分与白描',113.28],['分层机房 · 冷青滤镜',155.5],['终章崩坏 · BPM 紧切',207.55],['热异常核心 · 差分特写',214.0]);
+ if(v49)sceneReviews.unshift(['塔屋 · 晨昏线',1.55],['消去 · 旧版眼眸',32.05],['俯冲 · 电线',54.5],['黑星 · 街垒',65.06],['黑星 · 潮汐',131.6],['机房 · 燕群',155.55],['燕子归海',195.4],['热异常',214.25],['解体',217.5],['尾声',240]);
+ if(v48)sceneReviews.unshift(['片头 · 燕迹',1.6],['消去 · 瞳孔',32.6],['黑星 · 第一次',65.2],['黑星 · 海上',131.6],['机房 · 燕群',155.55],['燕子归海',195.4],['热异常',214.25],['尾声',240]);
+ if(v54)sceneReviews.unshift(['眼部白描',25.43],['船坞 · 黑星放射',57.84],['黑星 · 红色线稿',66.72],['肖像 · 套色重影',203.51],['熱異常 · 题字动画',213.38],['终章 · 黑星放射',217.95]);
+ else if(v53)sceneReviews.unshift(['电击 · 眼部白描',24.45],['船坞 · 白色线稿',57.95],['黑星 · 红色线稿',66.9],['海面 · 白色线稿',127.25],['肖像 · 套色重影',203.51],['熱異常 · 题字动画',213.38],['崩坏 · 红色线稿',217.98]);
+ else if(v51)sceneReviews.unshift(['消去 · 窄窗',29.82],['急行 · 竖格',40.37],['穿城 · 低位横切',53.16],['归海 · 倒影',195.80],['热异常 · 瞬停',214.25],['崩坏 · 斜裂',223.15],['触地前 · 俯冲',230.6]);
+ else if(v50)sceneReviews.unshift(['消去 · 第一条眼部特写',29.82],['电线 · 横切',53.16],['逆风 · 双格',119.9],['归海 · 逆向掠过',195.8],['热异常 · 瞬停',214.25],['现实 · 裂片',217.27],['触地前 · 俯冲',230.6]);
  reviews.length=0;
 }
 $('fxReview').replaceChildren(new Option('跳转查看歌词与场景',''),...sceneReviews.map(([label,t])=>new Option(`${label} · ${t.toFixed(2)}s`,String(t))),...reviews.map(([label,n,offset=.25])=>new Option(`${label} · ${lyrics.lines[n-1]?.time.toFixed(2)||'0'}s`,String((lyrics.lines[n-1]?.time||0)+offset))));
@@ -236,7 +300,7 @@ $('lyricFile').onchange=async e=>{
  try{
   const next=parseLyrics(await f.text(),f.name.toLowerCase().endsWith('.json'));
   if(wantsJizura){
-   const direction=jizuraDirection.lines;
+   const direction=data.jizuraDirection.lines;
    if(next.lines.length!==direction.length || next.lines.some((line,i)=>line.id!==direction[i].id)){
     throw Error('此版本需要与 JIZURA 导演表行号一致的歌词 JSON。');
    }
@@ -246,7 +310,7 @@ $('lyricFile').onchange=async e=>{
     return {...d,id,time,end,...(keepPhrases?{}:{break:undefined,cuts:1,cutTech:undefined})};
    })};
    const {createJizuraLayer}=await import('./jizura_layer.mjs');
-   const jizura=await createJizuraLayer({...data,lyrics:next,jizuraDirection});
+   const jizura=await createJizuraLayer(lyricSettings({...data,lyrics:next,jizuraDirection}));
    data.jizuraDirection=jizuraDirection;
    resources.jizuraDraw=jizura.draw;
    resources.jizuraSubtitle=jizura.subtitle;
@@ -262,14 +326,15 @@ $('lyricFile').onchange=async e=>{
 $('status').textContent=audioMissing?AUDIO_HINT:wantsJizura&&!hasJizuraInputs?'画面已就绪 · JIZURA 歌词需在本地准备（见 README）。':lyrics.lines.length?`已加载 ${lyrics.lines.length} 行场景歌词 · ${lyrics.timingNote||'请检查演唱时间。'}`:'画面粗剪已就绪 · 尚未导入本地歌词。';
 if(v44&&!exporting){
  const toggle=document.createElement('button');
- toggle.textContent=v45?'对照 V44':'对照 V45';
+ const compare=v54?'45':v53?'51':v51?'50':v50?'51':v49?'50':v48?'49':v47?'48':'47';
+ toggle.textContent='对照 V'+compare;
  toggle.onclick=()=>{
    const url=new URL(location.href);
-   url.searchParams.set('v',v45?'44':'45');
+   url.searchParams.set('v',compare);
    url.searchParams.set('at',String(time));
    location.assign(url);
  };
  $('fxReview').after(toggle);
 }
-const initial=v44&&query.has('at')?Number(query.get('at')):6;
+const initial=v44&&query.has('at')?Number(query.get('at')):v49||v48?0:6;
 await window.renderAt(Number.isFinite(initial)?initial:6);window.MV_READY=true;

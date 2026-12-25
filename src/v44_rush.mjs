@@ -1,4 +1,4 @@
-import {contextAt,rushForRoom} from './v45_edit.mjs';
+import {cadence} from './v45_edit.mjs';
 // V44 181.8 BPM Compact-Tension & Simultaneous Combo Choreography Engine.
 // Pure-time evaluation from measured rhythm pulses (data/v22_rhythm.json):
 //   - Fast BPM-locked camera cuts (1-beat & 8th-note half-beat bursts in ultra-fast bars)
@@ -49,9 +49,14 @@ const HYPER_BARS = [
   [80.00, 89.80],   // First chorus peak
   [116.00, 124.20], // Second verse rush peak
   [128.58, 134.24], // BLACK STAR II drop
-  [200.00, 207.00], // Final rise pre-drop acceleration
+  [194.23, 207.00], // Finale escalation (expanded so the entire last section builds!)
   [207.00, 231.60], // Final collapse overdrive
 ];
+
+// Dedicated thermal title-drop core window (L107 middle cut): keep picture supercharged
+// with crimson heat + contour + shockwave while avoiding manga strips covering the title.
+const HEAT_TITLE_FROM = 213.98;
+const HEAT_TITLE_TO = 214.62;
 
 function isHyperTime(t) {
   for (let i = 0; i < HYPER_BARS.length; i++) {
@@ -88,7 +93,8 @@ function expandPulses(rhythm) {
       if (!win) continue;
       const hyper = isHyperTime(p.time);
       const intense =
-        (win.id === 'collapse' && (p.tier >= 2 || i % 3 === 0)) ||
+        (win.id === 'collapse' && (p.tier >= 2 || i % 2 === 0)) ||
+        (win.id === 'final-rise' && p.time >= 194.23 && (p.tier >= 2 || i % 3 === 0)) ||
         (hyper && (p.tier >= 3 || (p.tier === 2 && i % 3 === 0))) ||
         (win.id === 'first-impact' && p.tier >= 3) ||
         (win.id === 'second-rush' && p.tier >= 3);
@@ -141,10 +147,12 @@ function buildCuts(data, shots, rhythm) {
     const sceneEntry = shots[shotIndex - 1]?.segment !== shot.segment;
     const hyper = isHyperTime(start);
     const isCollapse = window.id === 'collapse';
-    const incomingLead = sceneEntry && !isCollapse ? 0.20 : (shot.musicPacing === 'held' ? 0.22 : MIN_HOLD * 0.85);
+    const isFinaleArc = window.id === 'final-rise' || isCollapse;
+    const inHeatTitle = start >= HEAT_TITLE_FROM && start < HEAT_TITLE_TO;
+    const incomingLead = sceneEntry && !isFinaleArc ? 0.20 : (shot.musicPacing === 'held' && !isFinaleArc ? 0.22 : MIN_HOLD * 0.85);
     const end = Math.min(shot.end, burst[1]);
 
-    if (start < 209.98 && start < shot.start + incomingLead - 1e-8) continue;
+    if (start < 188.98 && start < shot.start + incomingLead - 1e-8) continue;
     if (end - start < MIN_HOLD - 1e-8) continue;
 
     const previous = cuts.at(-1);
@@ -179,9 +187,9 @@ function buildCuts(data, shots, rhythm) {
     // 3. Fast BPM Micro-Insert Cuts (eye / hand / pose-flash)
     let insert = null;
     const contrastReady = (start - lastContrast) >= (hyper ? 0.78 : 1.10);
-    const canInsert = !isServer && !existingMontage && !['eye', 'hand'].includes(shot.mode)
+    const canInsert = !isServer && !existingMontage && !inHeatTitle && !['eye', 'hand'].includes(shot.mode)
       && contrastReady
-      && (start - lastInsert) >= (hyper ? 1.15 : 1.85)
+      && (start - lastInsert) >= (hyper ? 1.05 : 1.85)
       && (end - start) >= 0.14;
     if (canInsert && (pulse.tier >= 3 || (hyper && isHalf && h1 < 0.42) || (wId === 'second-rush' && beat % 6 === 2))) {
       if (h1 < 0.32) insert = (start - lastPaper >= 1.30) ? 'eye-ink' : 'eye-crimson';
@@ -217,12 +225,15 @@ function buildCuts(data, shots, rhythm) {
     if (insert === 'eye-ink' || insert === 'hand-ink') lastPaper = start;
 
     // Simultaneous glowing 白描 contour overlay in hyper-BPM bursts!
-    if (hyper && !isServer && !sketch && !existingMontage && insert !== 'eye-ink' && insert !== 'hand-ink') {
-      if (pulse.tier >= 2 || isHalf || h2 < 0.52) {
-        const warm = wId === 'collapse' || wId === 'first-impact' || wId === 'burning-city';
+    if (inHeatTitle && !existingMontage) {
+      sketch = null;
+      sketchOverlay = { tone: 'crimson', strength: 0.78 };
+    } else if (hyper && !isServer && !sketch && !existingMontage && insert !== 'eye-ink' && insert !== 'hand-ink') {
+      if (pulse.tier >= 2 || isHalf || h2 < 0.56) {
+        const warm = wId === 'collapse' || wId === 'first-impact' || wId === 'burning-city' || (wId === 'final-rise' && start >= 198.0);
         sketchOverlay = {
-          tone: h4 < 0.38 ? (warm ? 'crimson' : 'cyan') : (h4 < 0.72 ? 'silver' : 'cyan'),
-          strength: pulse.tier >= 3 || isHalf ? 0.68 : 0.48,
+          tone: h4 < 0.42 ? (warm ? 'crimson' : 'cyan') : (h4 < 0.74 ? 'silver' : 'cyan'),
+          strength: pulse.tier >= 3 || isHalf ? 0.68 : 0.50,
         };
       }
     }
@@ -245,7 +256,9 @@ function buildCuts(data, shots, rhythm) {
     // sketchOverlay, panelCut, FX, and even dark noir-ink/crimson-ink in hyper bars!)
     let filter = null;
     const isBrightPaper = sketch === 'paper-ink' || insert === 'eye-ink' || insert === 'hand-ink';
-    if (!existingMontage && !isBrightPaper) {
+    if (inHeatTitle && !existingMontage) {
+      filter = 'crimson-heat';
+    } else if (!existingMontage && !isBrightPaper) {
       if (isServer) {
         filter = 'cyan-alert';
       } else if (hyper && pulse.tier >= 3 && h3 < 0.36 && (start - lastInvert) >= 1.50 && (start - lastContrast) >= 0.72) {
@@ -255,7 +268,7 @@ function buildCuts(data, shots, rhythm) {
       } else if (hyper && (pulse.tier >= 2 || isHalf || Boolean(sketchOverlay) || Boolean(charStyle))) {
         // Simultaneous filter stacking in ultra-fast BPM bars!
         const mod = (beat + (isHalf ? 1 : 0)) % 4;
-        if (mod === 0) filter = (wId === 'alarm' || wId === 'final-rise') ? 'cyan-alert' : 'crimson-heat';
+        if (mod === 0) filter = (wId === 'alarm' || (wId === 'final-rise' && start < 199.0)) ? 'cyan-alert' : 'crimson-heat';
         else if (mod === 1) filter = 'bleach';
         else if (mod === 2) filter = (h1 < 0.55) ? 'crimson-heat' : 'cyan-alert';
         else filter = 'bleach';
@@ -270,8 +283,8 @@ function buildCuts(data, shots, rhythm) {
     // 7. Simultaneous Manga Split-Panel Cut-In (漫画切条分格: flashes eye or pose 差分
     // in a bordered cinematic strip OVER the filtered + sketched + FX scene!)
     let panelCut = null;
-    if (hyper && !isServer && !insert && !existingMontage && (start - lastPanel) >= 0.62) {
-      if (pulse.tier >= 3 || (isHalf && h4 < 0.56) || (isCollapse && beat % 3 === 1)) {
+    if (hyper && !isServer && !insert && !existingMontage && !inHeatTitle && (start - lastPanel) >= (isCollapse ? 0.52 : 0.62)) {
+      if (pulse.tier >= 3 || (isHalf && h4 < 0.60) || (isCollapse && beat % 2 === 1) || (wId === 'final-rise' && start >= 196.0 && beat % 3 === 1)) {
         const panelPose = pool ? pool[(take + 2) % pool.length] : 'fear';
         panelCut = {
           kind: h0 < 0.56 ? 'eye-strip' : 'pose-strip',
@@ -328,7 +341,8 @@ export function v44RushAt(data, time) {
   if (!cut || t >= cut.end) return null;
   const age = Math.max(0, time - cut.start);
   const filter = cut.filter === 'duo-invert' && age > 6 / FPS ? 'bleach' : cut.filter;
-  return rushForRoom(data,time,{ ...cut, filter, age, duration: Math.max(1 / FPS, cut.end - cut.start) });
+  const timed={ ...cut, filter, age, duration: Math.max(1 / FPS, cut.end - cut.start) };
+  return data.v45?cadence(timed):timed;
 }
 
 export function isRushPaper(data, time) {
@@ -640,11 +654,10 @@ function drawChromaticPunch(c, resources, width, height, power, side) {
   c.restore();
 }
 
-export function drawV44Rush(c, t, data, w, h, resources = null) {
+export function drawV44Rush(c, t, data, w, h, resources = null, {panels = true} = {}) {
   if (!data.v44) return;
   const cut = v44RushAt(data, t);
-  const room = contextAt(data,t);
-  if(room && (room.star||room.still||!cut))return;
+  if (data.v45 && !cut) return;
   const pulse = glitchPulseAt(data, t);
   const burst = PASSAGES[pulse?.windowId]?.some(([from, to]) => t >= from && t < to);
   const accent = burst && pulse && pulse.tier >= (t < 209.98 ? 3 : 2) && pulse.age < 0.13;
@@ -660,7 +673,7 @@ export function drawV44Rush(c, t, data, w, h, resources = null) {
   };
   const paper = cut?.sketch === 'paper-ink' || cut?.insert === 'eye-ink' || cut?.insert === 'hand-ink';
   const unit = w / WIDTH;
-  const warm = room ? room.hot : cut?.windowId === 'collapse' || cut?.windowId === 'first-impact' || cut?.windowId === 'burning-city';
+  const warm = cut?.windowId === 'collapse' || cut?.windowId === 'first-impact' || cut?.windowId === 'burning-city';
 
   // 1. Crisp Red-Cyan Chromatic Aberration Punch on beat entry
   if (fx.chroma > 0 && age < 0.12 && !paper) {
@@ -669,7 +682,7 @@ export function drawV44Rush(c, t, data, w, h, resources = null) {
   }
 
   // 2. Simultaneous Manga Split-Panel Cut-In (stacks right over filtered/sketched frame!)
-  if (cut?.panelCut) {
+  if (panels && cut?.panelCut) {
     drawPanelCutIn(c, resources, cut, w, h);
   }
 

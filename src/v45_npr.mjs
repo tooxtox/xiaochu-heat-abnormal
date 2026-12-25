@@ -1,5 +1,5 @@
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { surfaceInk } from './v45_radiation.mjs';
+import { cityInkFilaments } from './v35_city_ink_wrap.mjs';
 import { Vector2, Color, Matrix4, Vector3, Vector4 } from 'three';
 export function inkPass(gtao, w, h) {
   const pass = new ShaderPass({
@@ -19,7 +19,10 @@ export function inkPass(gtao, w, h) {
     fragmentShader: `varying vec2 uv0;
    uniform sampler2D tDiffuse,dep,norm;
    uniform vec2 px;uniform vec3 beam;uniform float direction;
-   ${surfaceInk}
+   uniform mat4 unproject;
+   uniform vec4 field;
+   uniform vec3 epicentre;
+   ${cityInkFilaments}
    float depth(vec2 p){return .12/(1.-texture2D(dep,p).r*.99953846);}
    void main(){
     vec3 rgb=texture2D(tDiffuse,uv0).rgb;
@@ -42,7 +45,13 @@ export function inkPass(gtao, w, h) {
       float slit=abs(fract(x*.107+.23)-.5);
       light+=exp(-z*.065)*(1.-smoothstep(.025,.145,slit))*smoothstep(-4.,2.,p.y);
     }
-    if(field.x>0. && d<120.)rgb=irradiate(rgb,uv0,texture2D(dep,uv0).r);
+    if(field.x>0. && d<110.){
+     vec4 wp=unproject*vec4(uv0*2.-1.,texture2D(dep,uv0).r*2.-1.,1.);
+     vec3 world=wp.xyz/wp.w;
+     vec3 face=normalize(cross(dFdx(world),dFdy(world)));
+     float signal=cityInkMask(world,face,epicentre.xz,field.x,field.y,field.z,0.,0.);
+     if(signal>.13&&distance(world,epicentre)>field.w+1.)rgb=mix(rgb,vec3(.01,1.12,.014),signal*.44);
+    }
     gl_FragColor=vec4(mix(rgb,vec3(.008,.013,.03),.38*edge)+beam*light*reach/180.,1.);
    }`,
   });
@@ -54,7 +63,8 @@ export function inkPass(gtao, w, h) {
     u.field.value.x = 0;
     if (!star || !scene.userData.star) return;
     const v = star.weather;
-    u.field.value.set(v.reach, v.weight, v.step, Number(v.ink));
+    if (!v.ink) return;
+    u.field.value.set(40 + 115 * v.progress, v.progress, v.seconds, star.radius);
     u.epicentre.value.copy(star.position);
     u.unproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
   };
