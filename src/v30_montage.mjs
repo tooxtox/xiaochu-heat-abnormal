@@ -42,6 +42,9 @@ function montageStyle(data, shot) {
 }
 
 export function lineArtEntry(shot, data) {
+  // Lock the final three ink cuts to their own first frame. Four-frame
+  // returns to hot red between them broke the rush into unrelated flashes.
+  if(data?.v62 && shot?.id>=4105 && shot.id<=4107)return shot.start;
   const style=montageStyle(data,shot);
   if(!lineArtStyles.has(style))return null;
   const shotFrames=Math.round((shot.end-shot.start)*60);
@@ -150,6 +153,7 @@ function eyes(c,resources,shot,age,style) {
   c.save();
   c.translate(W/2,H/2);c.scale(zoom,zoom);
   c.drawImage(image,sx,sy,sw,sh,-W/2,-H/2,W,H);
+  resources.iris61?.(c,sx,sy,sw,sh,style);
   c.restore();
   if(style!=='eye-ink'){
     c.save();c.globalCompositeOperation='multiply';c.globalAlpha=style==='eye-negative'?.37:.65;

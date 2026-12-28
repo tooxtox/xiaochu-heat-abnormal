@@ -21,7 +21,7 @@ import { createDofPass, updateDofPass } from './v44_dof.mjs';
 const clamp = THREE.MathUtils.clamp;
 const smoothProgress = (t, cue) => THREE.MathUtils.smoothstep(t, cue.start, cue.end);
 
-export async function drawV47SpaceFactory(rooms, v49 = false) {
+export async function drawV47SpaceFactory(rooms, v49 = false, v55 = false, v56 = false, v57 = false, v58 = false, v59 = false, v60 = false, v61 = false, v62 = false) {
   const params = new URLSearchParams(location.search);
   const debug = { dof: params.get('dof') !== '0', post: params.get('post') !== '0' };
   const canvas = document.createElement('canvas');
@@ -128,7 +128,7 @@ export async function drawV47SpaceFactory(rooms, v49 = false) {
   function prepare(which) {
     let entry = cache.get(which);
     if (!entry) {
-      entry = { ...buildV47(which, renderer, library), track: cameraTrack(which) };
+      entry = { ...buildV47(which, renderer, library, v62), track: cameraTrack(which) };
       cache.set(which, entry);
       if (cache.size > 3) {
         const [id, old] = cache.entries().next().value;
@@ -153,7 +153,7 @@ export async function drawV47SpaceFactory(rooms, v49 = false) {
 
   if (v49) {
     const {createV49} = await import('./v49_film.mjs');
-    return createV49(renderer, camera, prepare);
+    return createV49(renderer, camera, prepare, v55, v56, v57, v58, v59, v60, v61, v62);
   }
 
   function draw(c, which, t, shot, music, sceneCue = null, cityInk = null) {

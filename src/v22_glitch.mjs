@@ -169,7 +169,7 @@ export function drawV22Glitch(c, time, resources, width, height, pulse) {
     if (!dest) continue;
     const offset = direction * (19 + tier * 22) * stretch * unit;
     if (kind === 'rgb') chromaticPatch(c, state, region, offset, power, unit, dest);
-    else if (kind === 'mono') monochromePatch(c, state, region, offset, power, stretch, unit, dest);
+    else if (kind === 'mono') monochromePatch(c, state, region, offset, resources.light62 ? power*.38 : power, stretch, unit, dest);
     else {
       c.globalAlpha = clamp(power * 1.34);
       sampleRegion(c, state, region, offset * 1.15, 0, dest.x, dest.y);

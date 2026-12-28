@@ -1,3 +1,5 @@
+import {expose} from './v62_rim.mjs';
+
 // Artwork is in 1920 x 1080 composition space. All marks are seeded in subject
 // coordinates, so an arbitrary seek doesn't change the print or the skyline.
 export const ink='#161822', ivory='#fff5e1', red='#f0442a', tau=2*Math.PI;
@@ -65,6 +67,7 @@ function separation(r,key,cold){
 export function actor(c,r,key,x,bottom,h,cold=false){
  const im=separation(r,key,cold),w=h*im.width/im.height;
  c.drawImage(im,x-w/2,bottom-h,w,h);
+ if(r.light62)expose(c,r,key,im,x,bottom,w,h,cold);
 }
 
 // An etched, off-centre photosphere. The little breaks around the rim run

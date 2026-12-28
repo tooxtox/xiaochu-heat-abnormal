@@ -10,6 +10,7 @@
 //   2. where the Chinese translation sits — a subtitle band that survives any background;
 //   3. determinism — every renderer is built and every paper texture is pre-warmed while a
 //      seeded Math.random shim is installed, so separate render workers agree pixel for pixel.
+import {createType62,directed62} from './v62_type.mjs';
 import { editorialShotAt } from './transitions.mjs';
 import { finaleLyricFraming } from './v20_lyric_camera.mjs';
 import { drawV22FinaleLyric } from './v22_lyric_style.mjs';
@@ -129,6 +130,12 @@ export async function createJizuraLayer(data){
   }
   if(data.v44 && direction?.lines){
     direction=applyV44JizuraDirection(direction);
+    if(data.v61){
+      // A closing opaque curtain used to hide the first pressure front.
+      direction.lines=direction.lines.map(d=>d.id==='L007'
+        ? {...d,layout:'center',enter:'vSlice',hold:'float',exit:'hazeOut',treat:'doubleOutline',cam:'push'}
+        : d);
+    }
   }
   if(data.v47 && direction?.lines){
     direction=applyV47JizuraDirection(direction);
@@ -207,6 +214,7 @@ export async function createJizuraLayer(data){
   const baseFx={};
   for(const [name,plan] of Object.entries(direction.plans)) baseFx[name]=Object.assign({},plan.fx);
 
+  const type62=data.v62?createType62():null;
   const canvas=document.createElement('canvas');
   canvas.width=W; canvas.height=H;
   const layer=canvas.getContext('2d');
@@ -329,6 +337,12 @@ export async function createJizuraLayer(data){
       c.textBaseline='alphabetic';c.textAlign='left';
       c.shadowColor=lightPaper?'rgba(244,240,232,0.88)':'rgba(8,9,14,0.92)';
       c.shadowBlur=10;
+      if(data.v62){
+        c.font='500 31px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+        c.lineWidth=4.2;c.lineJoin='round';
+        c.strokeStyle=hexA(lightPaper?'#fff8e8':'#110813',fade*.90);
+        c.strokeText(translation.text,x,y);
+      }
       c.fillStyle=lightPaper?hexA('#1E1B1A',fade*0.92):hexA('#EFECE4',fade*0.94);
       c.fillText(translation.text,x,y);
       c.restore();
@@ -370,6 +384,9 @@ export async function createJizuraLayer(data){
     if(!state) return;
     matchInk(state,inkTone);
     state.t=t;
+    if(type62&&directed62(state.line)){
+      if(plane!=='front'||type62(c,state))return;
+    }
     if(state.plane===plane){
       const built=window.JZ.plans[state.plan];
       if(built){

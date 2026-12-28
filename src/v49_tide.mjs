@@ -4,14 +4,14 @@ import * as THREE from 'three';
 
 // Spend the subdivisions close to the waterline. Smaller ripples are filtered
 // out as the grid opens towards the horizon, before they can alias on the mesh.
-function fan() {
+function fan(wide) {
   const cols = 160, rows = 144, stride = cols+1;
   const xyz = new Float32Array(stride*(rows+1)*3);
   const indices = new Uint16Array(cols*rows*6);
   let i=0, j=0;
   for(let r=0; r<=rows; ++r) {
     const d = 4.5*Math.expm1(r/rows*Math.log1p(664/4.5)) - 1.4;
-    const half = 4.5 + Math.max(d,0)*1.83;
+    const half = (wide?6.5:4.5) + Math.max(d,0)*(wide?2.75:1.83);
     for(let c=0; c<=cols; ++c) {
       const x = 2*c/cols-1;
       xyz[i++] = x*(.75+.25*x*x)*half;
@@ -142,14 +142,14 @@ const woodcut = /* glsl */ `
   }
 `;
 
-export function createTide(scene) {
+export function createTide(scene,wide=false) {
   const uniforms={
     seconds:{value:0}, storm:{value:0}, star:{value:new THREE.Vector3(0,0,-155)},
     grain:{value:stipple()},
   };
   const material = new THREE.ShaderMaterial({uniforms,vertexShader:swell,fragmentShader:woodcut});
   material.addEventListener('dispose',()=>uniforms.grain.value.dispose());
-  const mesh=new THREE.Mesh(fan(),material);
+  const mesh=new THREE.Mesh(fan(wide),material);
   mesh.name='v49 • tide';
   mesh.frustumCulled=false;
   scene.add(mesh);

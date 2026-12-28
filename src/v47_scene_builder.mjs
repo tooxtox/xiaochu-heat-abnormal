@@ -8,12 +8,14 @@ import { v47Materials, v47MoodFor } from './v47_materials.mjs';
 import { v47Weather, corridorPhase } from './v47_weather.mjs';
 import { layout, design, roomId } from './v45_sets.mjs';
 import { blackStar, bindDamage } from './v45_blackstar.mjs';
+import { extendSets } from './v62_sets.mjs';
+import { createStation } from './v62_station.mjs';
 import { unmoor } from './v45_tide.mjs';
 
 const waters = new Set([9, 16, 19, 20, 23, 27, 31, 33]);
 
 // Reflective dark-ink / silver-mirror / scorched-ember water (zero cartoon blue stripes)
-function v47Water(scene, style, id) {
+function v47Water(scene, style, id, v62) {
   const mood = v47MoodFor(id, style.hot, style.palette);
   const cfg = {
     bleached: { color: '#cfc9be', deep: '#46413d', sun: '#faf6ee' },
@@ -43,7 +45,7 @@ function v47Water(scene, style, id) {
     gl_FragColor=vec4(mix(c,color*.86,smoothstep(42.,126.,distance(cameraPosition,wp))),1.);
    }`,
   });
-  const surface = new T.Mesh(new T.PlaneGeometry(220, 200), material);
+  const surface = new T.Mesh(new T.PlaneGeometry(v62 ? 660 : 220, v62 ? 640 : 200), material);
   surface.rotation.x = -Math.PI / 2;
   surface.position.set(0, id === 27 ? -6 : -0.48, -38);
   scene.add(surface);
@@ -158,7 +160,7 @@ function v47Light(scene, renderer, style) {
   return pulse;
 }
 
-export function buildV47(which, renderer, library) {
+export function buildV47(which, renderer, library, v62 = false) {
   const id = roomId(which);
   const scene = new T.Scene();
   const placements = new Map();
@@ -196,6 +198,7 @@ export function buildV47(which, renderer, library) {
     scene,
     (group, key, matrix) => batch(group, library, new Map([[key, [matrix]]])),
     updates,
+    v62,
   );
 
   for (const name of ['shear', 'tenement']) {
@@ -241,12 +244,14 @@ export function buildV47(which, renderer, library) {
   if (id === 32) updates.push(unmoor(scene));
 
   v47Materials(scene, style);
+  if (v62) extendSets(scene, id);
+  if (v62 && ['relay',13,21,22].includes(id)) updates.push(createStation(scene,library,id));
   scene.userData.hot = mood === 'fever';
   const pulse = v47Light(scene, renderer, style);
   const ambient = scene.environmentIntensity;
   updates.push(v47Weather(scene, shell, style));
-  if (waters.has(id)) updates.push(v47Water(scene, style, id));
-  const star = blackStar(scene, style);
+  if (waters.has(id)) updates.push(v47Water(scene, style, id, v62));
+  const star = blackStar(scene, style, v62);
 
   const d = style.distance;
   scene.userData.shaft = {

@@ -30,7 +30,7 @@ function model(root,scene,count){
  };
 }
 
-function district(root){
+function district(root,skyline){
  const blocks=[],glints=[];
  function block(x,y,z,w,h,d,k=1){
   pose.rotation.set(0,0,0);pose.position.set(x,y,z);pose.scale.set(w,h,d);pose.updateMatrix();
@@ -41,6 +41,7 @@ function district(root){
   const w=4+9*rnd(i+118),d=5+7*rnd(i+86),top=(rnd(i+20)**2*33-10)*Math.min(1,Math.abs(x)/38);
   const tint=i%3;
   block(x,top-29,z,w,58,d,tint);
+  skyline?.push([x,top,z,w]);
   if(i%3===0){
    block(x-w*.22,top+.8,z,w*.37,1.6,d*.5,tint);
    block(x-w*.22,top+3,z,.14,5,.14,0);
@@ -88,12 +89,12 @@ function span(batch,i,start,end,drop,wind){
  return i;
 }
 
-export async function createCity(scene){
+export async function createCity(scene,skyline=null){
  const root=new T.Group(),loader=new GLTFLoader();
  const [roofs,poles,tanks]=await Promise.all(['roof','pole','beacon'].map(async key=>
    (await loader.loadAsync('./assets/v49/'+key+'.glb')).scene));
  scene.add(root);
- district(root);
+ district(root,skyline);
  const rows=18;
  const roof=model(root,roofs,rows*2),pole=model(root,poles,rows*2),tank=model(root,tanks,rows);
  const cables=instances(root,new T.CylinderGeometry(1,1,1,4,1,true),material('#080616',true),(rows-1)*2*13*joints.length);
@@ -118,8 +119,12 @@ export async function createCity(scene){
     aux.makeTranslation(-dir*1.73,0,-2.6);
     tank(row,aux.premultiply(base));
    }
-   aux.makeTranslation(-dir*4.37,0,4.65).premultiply(base);
-   aux.multiply(temp.makeRotationZ(dir*(.065*Math.sin(i*23)+tilt*.86)));
+   aux.makeTranslation(-dir*(skyline?3.24:4.37),0,4.65).premultiply(base);
+   const lean=.065*Math.sin(i*23)+tilt*.86;
+   // Lines still pitch towards the avenue, with a clear centre lane as the
+   // camera threads between the leaning masts.
+   const roll=skyline?Math.min(.28-pose.rotation.z*dir,lean):lean;
+   aux.multiply(temp.makeRotationZ(dir*roll));
    pole(i,aux);
    joints.forEach(([x,y],j)=>{
     const tip=tips[i][j].set(x,y,0).applyMatrix4(aux);

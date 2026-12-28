@@ -342,6 +342,11 @@ export function v44RushAt(data, time) {
   const age = Math.max(0, time - cut.start);
   const filter = cut.filter === 'duo-invert' && age > 6 / FPS ? 'bleach' : cut.filter;
   const timed={ ...cut, filter, age, duration: Math.max(1 / FPS, cut.end - cut.start) };
+  // Keep the original music grid and all following cut seeds. Only the standalone palm is retired.
+  if(data.v62&&timed.insert?.startsWith('hand-')){
+    timed.insert=null;
+    timed.actorDetail=false;
+  }
   return data.v45?cadence(timed):timed;
 }
 
@@ -410,6 +415,7 @@ export function drawV44MicroInsert(c, t, resources, data, scene, shot, music, cu
     c.rotate(side * 0.022 * (0.4 + snap));
     c.scale(zoom, zoom);
     c.drawImage(img, sx, sy, sw, sh, -WIDTH * 0.5, -HEIGHT * 0.5, WIDTH, HEIGHT);
+    resources.iris61?.(c,sx,sy,sw,sh,insert);
     c.restore();
 
     if (insert === 'eye-crimson') {

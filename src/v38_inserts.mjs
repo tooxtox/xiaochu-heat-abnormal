@@ -122,6 +122,12 @@ export function eyeInsertV38(c, t, resources, scene, shot, color, urbanBackdrop 
   else if (motion === 2) { z = 1.2; px = dir * (q - .5) * 320; py = (q - .5) * 30; }
   else { z = 1.16 + q * .1; py = (q - .5) * 30; roll = (q - .5) * .09 * dir; }
   z = Math.min(z, EYE_MAX_UPSCALE * sw / 1920);
+  if (resources.iris61) {
+    const mx = Math.max(0, (z-1)*960 - Math.abs(roll)*540 - 6);
+    const my = Math.max(0, (z-1)*540 - Math.abs(roll)*960 - 2);
+    px = clamp(px, -mx, mx);
+    py = clamp(py, -my, my);
+  }
   c.translate(960 + px + Math.sin(t * .7) * 4, 540 + py); c.rotate(roll); c.scale(z, z);
   // 终章里每三个眼部镜头换一个负片处理，避免同一张图连续出现
   const negative = scene.id >= 8 && shot.id % 3 === 0;
@@ -129,8 +135,9 @@ export function eyeInsertV38(c, t, resources, scene, shot, color, urbanBackdrop 
   if (negative) resources.fx = { mode: 'blueprint', amount: 1, pulse: 0, t };
   const key = resources.eyes ? 'eyes' : 'fear';
   drawRelitImage(c, resources, key, [sx, sy, sw, sh, -960, -540, 1920, 1080], light, { drawGradedImage, rim: .42, wrap: .18 });
+  if (key === 'eyes') resources.iris61?.(c,sx,sy,sw,sh,negative?'eye-negative':'eye-color');
   resources.fx = previousFx;
-  if (scene.id >= 5 && !resources.v46 && !resources.v47) for (const [ix, iy] of [[447, 590], [1236, 468]]) {
+  if (!resources.iris61 && scene.id >= 5 && !resources.v46 && !resources.v47) for (const [ix, iy] of [[447, 590], [1236, 468]]) {
     if (ix < sx || ix > sx + sw || iy < sy || iy > sy + sh) continue;
     const x = (ix - sx) / sw * 1920 - 960, y = (iy - sy) / sh * 1080 - 540, r = 32 * 1672 / sw, grow = (scene.id >= 8 ? 1.3 : .9) * (1 + .16 * Math.sin(q * Math.PI));
     c.save(); c.beginPath(); c.ellipse(x, y, r * 2.5, r * 2.5, 0, 0, TAU); c.clip(); c.fillStyle = '#090C13CC'; c.beginPath(); c.arc(x, y, r * grow, 0, TAU); c.fill();

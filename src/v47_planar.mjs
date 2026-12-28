@@ -235,7 +235,8 @@ export function drawV47SeatedTerminal(c, resources, t, data, x, y, h, drawChar, 
 }
 
 // Ethereal fine-ink botanical light-flower (replaces V46's pastel rainbow sakura sticker!)
-export function drawV47Flower(c, x, y, r, t, daylight = false, opacity = 1) {
+export function drawV47Flower(c, x, y, r, t, daylight = false, opacity = 1, fadeInk = false) {
+  const inkAlpha = fadeInk ? opacity * c.globalAlpha : 1;
   c.save();
   c.translate(x, y + Math.sin(t * 1.35) * 4);
   c.rotate(t * 0.045);
@@ -273,14 +274,14 @@ export function drawV47Flower(c, x, y, r, t, daylight = false, opacity = 1) {
       c.fillStyle = daylight ? 'rgba(247, 243, 235, 0.48)' : 'rgba(236, 238, 244, 0.09)';
       c.fill();
       c.strokeStyle = ink;
-      c.globalAlpha = layer === 0 ? 0.78 : 0.46;
+      c.globalAlpha = inkAlpha * (layer === 0 ? 0.78 : 0.46);
       c.lineWidth = layer === 0 ? 1.5 : 1.0;
       c.stroke();
       // Fine central vein
       c.beginPath();
       c.moveTo(0, -r * 0.12 * scale);
       c.lineTo(0, -r * 0.72 * scale);
-      c.globalAlpha = 0.32;
+      c.globalAlpha = inkAlpha * 0.32;
       c.lineWidth = 0.8;
       c.stroke();
       c.restore();
@@ -290,11 +291,11 @@ export function drawV47Flower(c, x, y, r, t, daylight = false, opacity = 1) {
 
   // Subtle vermilion-ember core dot + thin geometric circle
   c.strokeStyle = ink;
-  c.globalAlpha = 0.42;
+  c.globalAlpha = inkAlpha * 0.42;
   c.lineWidth = 0.9;
   c.beginPath(); c.arc(0, 0, r * 0.16, 0, TAU); c.stroke();
   c.fillStyle = accent;
-  c.globalAlpha = 0.86;
+  c.globalAlpha = inkAlpha * 0.86;
   c.beginPath(); c.arc(0, 0, r * 0.055, 0, TAU); c.fill();
 
   // Slow drifting ash/petal wisps
@@ -305,7 +306,7 @@ export function drawV47Flower(c, x, y, r, t, daylight = false, opacity = 1) {
     const px = Math.cos(a) * dist;
     const py = Math.sin(a) * dist - u * r * 0.6;
     c.save();
-    c.globalAlpha = Math.sin(u * Math.PI) * 0.55;
+    c.globalAlpha = inkAlpha * Math.sin(u * Math.PI) * 0.55;
     c.translate(px, py);
     c.rotate(a + u * 1.4);
     c.strokeStyle = i % 3 === 0 ? accent : ink;
@@ -418,7 +419,7 @@ function getGrainTile(resources) {
 // Refined 25-ji × 熱異常 Planar Editorial Frame, Thermal Telemetry, and Atmospheric Texture.
 // Replaces both the legacy sci-fi HUD and V46's comic halftone/crosshair border.
 export function drawV47EditorialFrame(c, t, data, resources, width, height, flags = {}) {
-  if (t < 1.9) return;
+  if (t < (data.v61 ? 2.75 : 1.9)) return;
   const scaleX = width / W, scaleY = height / H;
   const paper = Boolean(flags.paper);
   const bleached = Boolean(flags.bleached) || paper;

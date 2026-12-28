@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createPyro} from './v61_pyro.mjs';
 import {createCity} from './v49_city.mjs';
 import {createTide} from './v49_tide.mjs';
 import {sat,smooth,frac,rnd,tau} from './v48_print.mjs';
@@ -154,15 +155,17 @@ function fragments(scene){
  };
 }
 
-export async function createWorld(){
- const scene=new T.Scene(),sun=celestial(scene),city=await createCity(scene),fragmentsAt=fragments(scene);
- const tide=new T.Group(),water=createTide(tide);
+export async function createWorld(v62=false){
+ const skyline=v62?[]:null;
+ const scene=new T.Scene(),sun=celestial(scene),city=await createCity(scene,skyline),fragmentsAt=fragments(scene);
+ const pyro=v62?createPyro(scene,skyline):null;
+ const tide=new T.Group(),water=createTide(tide,v62);
  scene.fog=new T.FogExp2('#d84a24',.011);
  const key=new T.DirectionalLight('#ffb167',2.5);
  key.position.set(26,31,-40);
  const fill=new T.HemisphereLight('#ffe3bf','#50305c',1.24);
  scene.add(key,fill,tide);
- return function world(cam,edit){
+ return function world(cam,edit,ink){
   const {t,stage,shot,n,heat,side,rush,kick,age,p,phase}=edit,id=stage.segment;
   const title=id===1,end=id===34,core=id===28,rupture=id===29;
   const coast=id===19||id===20||id===23||id===24;
@@ -204,6 +207,7 @@ export async function createWorld(){
   key.color.set('#c1daff').lerp(new T.Color('#ff9b49'),heat);
   fill.color.set('#d7e7ff').lerp(new T.Color('#ffd2a1'),heat);
   city(t,!coast&&!core,damage);
+  pyro?.(edit,!ink&&!coast&&!core&&!white&&!quiet);
   tide.visible=coast;
   if(coast)water(cam,t,scene.userData.star,id===20?.72+.24*p:id===19?.52:id===24?.32:.22);
   fragmentsAt(cam,t,quiet?0:Math.min(.94,core?.65+burst*.3:.21+kick*.27+damage*.45),core?.28:damage,core);

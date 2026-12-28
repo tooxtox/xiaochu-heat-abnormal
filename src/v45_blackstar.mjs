@@ -105,7 +105,7 @@ function eclipse(scene, uniforms) {
 }
 
 // An impacted mesh has its own pivot. The same time query works when scrubbing backwards.
-export function bindDamage(id, placements, scene, batchOne, updates) {
+export function bindDamage(id, placements, scene, batchOne, updates, v62 = false) {
   const pending = [];
   for (const [time, x, y, z, kind] of strikes[id] || []) {
     if (kind === 'ground') continue;
@@ -147,6 +147,13 @@ export function bindDamage(id, placements, scene, batchOne, updates) {
       pivot.position.y +=
         Math.sin(u * Math.PI) * (bridge ? 0.24 : 0.46) - (tower ? 7.6 : bridge ? 9 : 1.48) * collapse;
       pivot.position.z += (tower ? 1.86 : 1.32) * u;
+      if (v62 && id === 31 && kind === 'vent') {
+        // Yield outwards at the mounting foot. The caps shear towards the
+        // running lane, leaving the central two metres clear for the camera.
+        pivot.rotation.z = side * .55 * collapse;
+        pivot.position.x += side * .78 * collapse;
+        pivot.position.y -= 2.47 * collapse;
+      }
       if (id === 32) {
         const swallowed = smooth(t, time + 0.09, IMPACT_BEAT + 0.27);
         pivot.position.lerp(new V(0, 23, -87), swallowed * swallowed);
@@ -162,7 +169,7 @@ export function bindDamage(id, placements, scene, batchOne, updates) {
 
 // One draw per active blast. Each tetrahedral splinter rotates about its own centre and follows
 // a gravity arc. The leading front overtakes the slower, heavier fragments.
-function rupture(scene, event, uniforms, id) {
+function rupture(scene, event, uniforms, id, v62) {
   const [time, x, y, z, kind, size] = event;
   const rand = random(Math.round(time * 1000));
   const vertices = [],
@@ -234,6 +241,7 @@ function rupture(scene, event, uniforms, id) {
      p.xy=rot(a)*p.xy;p.xz=rot(a*.7)*p.xz;
      vec3 d=t*flight.xyz;d.y-=11.4*t*t;
      d.y=max(floorY,d.y);
+     ${v62?'p*=smoothstep(.76,2.15,length((modelViewMatrix*vec4(d,1.)).xyz));':''}
      color=tint;
      gl_Position=projectionMatrix*modelViewMatrix*vec4(p+d,1.);
     }`,
@@ -306,7 +314,7 @@ function rupture(scene, event, uniforms, id) {
   };
 }
 
-export function blackStar(scene, style) {
+export function blackStar(scene, style, v62 = false) {
   const { id, hot } = style;
   if (!skies[id]) return null;
   const u = {
@@ -318,7 +326,7 @@ export function blackStar(scene, style) {
   const body = eclipse(scene, u);
   const discharge = createDischarge(scene, skies[id][3]);
   const events = strikes[id] ?? [];
-  const blasts = events.filter((e) => e[4] !== 'ground').map((e) => rupture(scene, e, u, id));
+  const blasts = events.filter((e) => e[4] !== 'ground').map((e) => rupture(scene, e, u, id, v62));
   if (id === 33) {
     u.ember.value.set('#6d85ad').multiplyScalar(0.46);
     u.white.value.set('#acbfd9').multiplyScalar(0.74);

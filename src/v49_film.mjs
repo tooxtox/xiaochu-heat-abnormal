@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {replaceGesture,offering} from './v62_cast.mjs';
 import {roomId} from './v45_sets.mjs';
 import {trackRun} from './v45_edit.mjs';
 import {v44RushAt,isRushPaper,drawV44MicroInsert,drawV44Rush} from './v44_rush.mjs';
@@ -21,6 +22,7 @@ import {createWorld} from './v49_world.mjs';
 import {createPrinter} from './v49_print.mjs';
 import {createBreakaway} from './v49_fracture.mjs';
 import {drive} from './v50_motion.mjs';
+import {drive62,onSet} from './v62_camera.mjs';
 import {panelAt,cutIn,outflow,fault} from './v50_bands.mjs';
 import {castAt,drawPanel51,panelStyles} from './v51_edit.mjs';
 import {activateInkGeometry,actorCue53,inkCue53} from './v53_ink.mjs';
@@ -62,8 +64,10 @@ function roomScene(camera,prepare,e,music){
  const which=sceneCue.room,entry=prepare(which);
  const ctx={sceneCue,t,camera,shot,music,cityInk:null,study:null};
  const metadata=entry.track(ctx).userData;
- trackRun(camera,roomId(which),t,sceneCue);
+ if(e.v62)onSet(camera,roomId(which),e);
+ else trackRun(camera,roomId(which),t,sceneCue);
  const scene=entry.scene;
+ if(e.v62)scene.userData.thermal62=e.thermal;
  scene.userData.subject=metadata.subject;
  const scale=sceneCue.segment===21?.44:1;
  if(rush){
@@ -167,6 +171,7 @@ function performer(c,r,e,data){
  else if(rush?.pose&&r[rush.pose])pose=rush.pose;
  else if(mode==='abstract')pose=pairs[id%4][shot.id%2];
  if(mode==='hand'&&id!==8&&id!==18){
+  if(e.v62){replaceGesture(c,r,e);return null}
   const a=phase*Math.PI;
   c.save();
   c.translate(1437+Math.cos(a)*61,740);
@@ -209,20 +214,44 @@ function performer(c,r,e,data){
  return px(960-side*481,471,826,id===8||id===18?600:734,e.pale);
 }
 
-export async function createV49(renderer,camera,prepare){
- const print=createPrinter(renderer),world=await createWorld(),fracture=createBreakaway();
+import {slipstream,lens63} from './v63_stride.mjs';
+import {setTiming,overscan} from './v62_motion.mjs';
+import { createWitness, witnessAt, witnessCuts } from './v55_subjective.mjs';
+import { createWitness as createCombatWitness } from './v56_subjective.mjs';
+import { createWitness as createDetailWitness } from './v57_subjective.mjs';
+import { createWitness as createCollapseWitness } from './v58_subjective.mjs';
+import { createWitness as createVoidWitness } from './v59_subjective.mjs';
+import { createWitness as createFlowWitness } from './v60_subjective.mjs';
+import {discharge60} from './v60_ink.mjs';
+import {gate,signal,loss} from './v62_signal.mjs';
+import {thermalAt} from './v61_score.mjs';
+import {createCorona} from './v61_corona.mjs';
+import {iris61} from './v61_iris.mjs';
+import {discharge59} from './v59_ink.mjs';
+export async function createV49(renderer,camera,prepare,v55=false,v56=false,v57=false,v58=false,v59=false,v60=false,v61=false,v62=false){
+ const witness=v60?await createFlowWitness(renderer,v61,v62):v59?await createVoidWitness(renderer):v58?await createCollapseWitness(renderer):v57?await createDetailWitness(renderer):v56?await createCombatWitness(renderer):v55?await createWitness(renderer):null;
+ const suns=new WeakMap();
+ const print=createPrinter(renderer,v61),world=await createWorld(v62),fracture=createBreakaway();
  const bleachedRooms=new Set(['rebuild-15','rebuild-16','rebuild-19','rebuild-23']);
  const inkEnabled=new URLSearchParams(location.search).get('ink')!=='0';
  // The stage alone: no performer, no type. The picture and the micro inserts share it.
  function stage3d(c,e,music,w,h,data,ink){
   camera.up.set(0,1,0);camera.zoom=1;camera.aspect=w/h;
   camera.near=.12;camera.far=260;camera.fov=45;camera.updateProjectionMatrix();
-  const scene=e.outside?world(camera,e):roomScene(camera,prepare,e,music);
+  const scene=e.outside?world(camera,e,ink):roomScene(camera,prepare,e,music);
+  if(data.v63)lens63(camera,e.stride63);
+  if(v61 && scene.userData.star){
+   let sun=suns.get(scene);
+   if(!sun){sun=createCorona(scene);suns.set(scene,sun)}
+   const white=e.outside && [22,23,24,34].includes(e.stage.segment);
+   sun(camera,ink||white?null:scene.userData.star,scene.userData.blackStar?.radius,e.t,e.thermal);
+  }
   fracture(scene,camera,e,glitchToggle.enabled);
   updateSwallows(scene,camera,e.t,music);
-  const pass=ink?(data.v54?discharge54(scene,camera,e,ink):activateInkGeometry(scene,camera,e,ink)):null;
+  const pass=ink?(data.v60?discharge60(scene,camera,e,ink):data.v59?discharge59(scene,camera,e,ink):data.v54?discharge54(scene,camera,e,ink):activateInkGeometry(scene,camera,e,ink)):null;
   try{c.drawImage(print(scene,camera,w,h,e,data,pass),0,0,1920,1080)}
   finally{pass?.finish()}
+  if(data.v63)slipstream(c,e.stride63,e.stage.segment,ink?.tone==='paper'||e.pale);
  }
  // V47's micro inserts ask resources.frontSpace for a city backdrop. In V49 that
  // slot holds the whole film, so hand it the bare stage of the frame being drawn.
@@ -243,6 +272,14 @@ export async function createV49(renderer,camera,prepare){
  };
  // V47's lyric layer keeps 47 lines behind the performer. The reading layer must
  // not inherit the alpha or transform of the call site, so reset before drawing.
+ function front45(c,t,r,data,w,h){
+  const cam=r.finaleReadingAt?.(t)?null:cameraAt(data,t,true);
+  c.save();c.setTransform(w/1920,0,0,h/1080,0,0);
+  if(cam?.enabled){const x=1920*cam.anchorX,y=1080*cam.anchorY;
+   c.translate(x+cam.panX,y+cam.panY);c.rotate(cam.roll);c.scale(cam.zoom,cam.zoom);c.translate(-x,-y);
+  }
+  r.jizuraDraw?.(c,t,data,'front');c.restore();
+ }
  function lyricBack(c,t,r,data,w,h,inkTone){
   if(!r.jizuraDraw)return;
   c.save();
@@ -253,7 +290,72 @@ export async function createV49(renderer,camera,prepare){
  }
  return function compose(c,t,r,data,w,h,shot,music){
   const e=editorial(t,data,shot,music),id=e.stage.segment;
-  if(data.v50)e.drive=drive;
+  const pov=witness&&data.v55?witnessAt(t):null;
+  e.v62=v62;
+  if(v62)setTiming(e,pov,data,witnessCuts);
+  if(v61){
+   e.thermal=thermalAt(t,data.rhythm61,glitchToggle.enabled);
+   if(pov)pov.thermal=e.thermal;
+   r.iris61=iris61(t,e.thermal);
+   if(v62)r.light62={...e.thermal,t};
+   window.V61_THERMAL=e.thermal;
+  }
+  if(pov){
+   c.save();c.setTransform(w/1920,0,0,h/1080,0,0);
+   try{
+    if(data.v58){
+     // Re-use the authored V44/V47 beat camera and its actual glitch/sketch/rush scheduling.
+     // Apply it only to the scene, never to the readable Japanese/Chinese layer.
+     const cam=cameraAt(data,t,false),rush=e.rush,high=pov.hit>=-.06&&pov.hit<1.88;
+     c.save();
+     if(v62&&cam?.enabled)overscan(c,cam);
+     else if(cam?.enabled){
+      const roll=cam.roll*.65,zoom=1+Math.max(.027,(cam.zoom-1)*.65),mx=Math.max(0,960*(zoom-1)-540*Math.abs(roll)-2),my=Math.max(0,540*(zoom-1)-960*Math.abs(roll)-2);
+      c.translate(960+Math.max(-mx,Math.min(mx,cam.panX*.60)),540+Math.max(-my,Math.min(my,cam.panY*.60)));c.rotate(roll);c.scale(zoom,zoom);c.translate(-960,-540);
+     }
+     witness(c,pov,r,w,h);
+     if(data.v63)slipstream(c,e.stride63,pov.i+21,[2,5,7].includes(pov.i));
+     c.restore();
+     c.setTransform(w/1920,0,0,h/1080,0,0);
+     const cue=sceneAt(t,data),visual=finaleVisual(data,t,shot),paperLook=[2,5,7].includes(pov.i),rushPaper=isRushPaper(data,t);
+     e.resources=r;e.line=data.lyrics.lines[e.n-1];
+     let g=gate(glitchAt(data,t),e);
+     if(g){
+      // During the black-star release keep architecture and its light readable; original tears/chroma survive.
+      g={...g,pixelate:high?0:g.pixelate,split:g.split*(high?.43:.72),outline:g.outline*.58,echo:g.echo*(high?.35:.58),
+       blocks:high?Math.min(2,g.blocks):g.blocks,tear:high?Math.min(2,g.tear):g.tear,mosh:high?Math.min(2,g.mosh):g.mosh,
+       rollBand:g.rollBand*(high?.23:.76),fragments:(g.fragments??0)*(high?.25:.70),shutter:(g.shutter??0)*(high?.35:.72),
+       zoomEcho:(g.zoomEcho??0)*(high?.36:.72),mono:g.mono*(high?.40:.82),noise:g.noise*(high?.70:1)};
+      r.glitch=g;applyGlitch(c,t,data,r,w,h);
+     }
+     if(glitchToggle.enabled){
+      const pulse=r.beatGlitch?glitchPulseAt(data,t,visual??cue.id):null,beat=pulse&&v24GlitchAt(data,t,pulse);
+      if(beat&&!paperLook&&!high)r.beatGlitch(c,t,r,w,h,beat);
+      if(!paperLook)r.firstImpact?.(c,t,r,data,w,h);
+      c.setTransform(w/1920,0,0,h/1080,0,0);
+      if(rush){
+       if(rush.sketchOverlay)applySketchOverlay(c,r,w,h,rush.sketchOverlay.tone,high?rush.sketchOverlay.strength*.34:rush.sketchOverlay.strength*.62);
+       else if(rush.sketch&&rush.age<.055&&!high)applySketchOverlay(c,r,w,h,paperLook?'silver':'crimson',.48);
+       if(t>=188.98||rush.hyper)drawV44Rush(c,t,data,w,h,r,{panels:false});
+       else if(!rush.sketch&&!rushPaper)drawV47BeatAccent(c,t,rush,w,h,{paper:paperLook,bleached:paperLook,hot:pov.i===9});
+      }
+      // Legacy fault/outflow textures use the same editorial beat, but do not overwrite lyrics.
+      if(!paperLook&&!high&&rush){fault(c,r,e);outflow(c,e);}
+     }
+     c.setTransform(w/1920,0,0,h/1080,0,0);
+    }else witness(c,pov,r,w,h);
+    if(v62)signal(c,r,e,[2,5,7].includes(pov.i));
+    lyricBack(c,t,r,data,w,h,null);
+    if(data.v63)front45(c,t,r,data,w,h);else r.jizuraDraw?.(c,t,data,'front');
+    drawV47EditorialFrame(c,t,data,r,w,h,{
+     paper:[2,5,7].includes(pov.i),hot:pov.i===9,
+     letterbox:false,sceneLabel:e.stage.title||null,
+    });
+   }finally{c.restore();}
+   if(e.n)r.jizuraSubtitle?.(c,t,data,w,h,null);
+   return;
+  }
+  if(data.v50)e.drive=v62?drive62:drive;
   const cast=data.v51?castAt(shot,e.rush):null;
   if(cast){
    e.iris=e.iris&&cast.eye;
@@ -273,7 +375,7 @@ export async function createV49(renderer,camera,prepare){
   const rushPaper=(!cast||!rush?.insert||showMicro)&&isRushPaper(data,t);
   const cue=sceneAt(t,data),visual=finaleVisual(data,t,shot);
   const bleached=bleachedRooms.has(e.stage.room),hot=[3,4,5,6,8,9].includes(cue.id)&&!bleached;
-  const close=cast?e.iris||showMicro||cast.portrait&&shot.mode==='hand':shot.mode==='eye'||shot.mode==='hand';
+  const close=cast?e.iris||showMicro||cast.portrait&&shot.mode==='hand'&&(!v62||offering(t)):shot.mode==='eye'||shot.mode==='hand';
   const cityInk=!data.v54&&allowInk&&!close&&!cast.portrait&&!cast.fracture&&!band?inkCue53(t):null;
   e.redInk53=(city54??cityInk)?.style==='red-city';
   const actorInk=data.v54?actor54:allowInk&&!showMicro&&!band?actorCue53(t,shot.id):null;
@@ -319,7 +421,7 @@ export async function createV49(renderer,camera,prepare){
   paper(c,r,t);
   if(id===1||id===34)masthead(c,t,id===34);
   // V47 崩坏后期：鼓点切镜已经提供大冲击，镜头内只打碎纹理和形状。
-  let glitch=glitchAt(data,t);
+  let glitch=gate(glitchAt(data,t),e);
   if(glitch&&shot.rhythm?.beatLocked&&(cue.id===8||cue.id===9||visual!==null)){
    glitch={...glitch,pixelate:0,split:glitch.split*.32,outline:glitch.outline*.45,echo:glitch.echo*.52};
   }
@@ -353,7 +455,9 @@ export async function createV49(renderer,camera,prepare){
     lyricBack(c,t,r,data,w,h,inkTone);
    }
   }
-  if(data.v54&&r.jizuraDraw){
+  if(v62)signal(c,r,e,inkTone==='paper'||rushPaper||bleached);
+  if(data.v63){loss(c,r,t);front45(c,t,r,data,w,h)}
+  else if(data.v54&&r.jizuraDraw){
    const reading=r.finaleReadingAt?.(t)?null:cameraAt(data,t,true);
    c.save();
    if(reading?.enabled){
@@ -361,7 +465,7 @@ export async function createV49(renderer,camera,prepare){
     c.translate(ax+reading.panX,ay+reading.panY);
     c.rotate(reading.roll);c.scale(reading.zoom,reading.zoom);c.translate(-ax,-ay);
    }
-   r.jizuraDraw(c,t,data,'front');
+   r.jizuraDraw(c,t,data,'front',null,v62?inkTone:null);
    c.restore();
   }else if(data.v50&&e.n===126&&r.jizuraDraw){
    const sheet=r.lastLine50??=r.makeCanvas(1920,1080);
@@ -377,6 +481,7 @@ export async function createV49(renderer,camera,prepare){
    letterbox:close||[7,10,11].includes(cue.id),
    sceneLabel:e.stage.title||null,
   });
+  if(v62&&!data.v63)loss(c,r,t);
   if(t>241.12){
    c.globalAlpha=smooth((t-241.12)/1.25);c.fillStyle='#0b0e1c';c.fillRect(0,0,1920,1080);
   }
